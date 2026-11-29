@@ -16,6 +16,3 @@ require (
 	golang.org/x/sys v0.49.0 // indirect
 	golang.org/x/text v0.43.0 // indirect
 )
-
-// Remove before tagging kridpg/v0.1.0, after github.com/spro1/krid v0.1.0 is published.
-replace github.com/spro1/krid => ../

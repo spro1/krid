@@ -39,7 +39,7 @@ krid/                      module github.com/spro1/krid   (go 1.22, 표준 라�
 
 - Go 1.22가 하한입니다. `log/slog`와 `kridtest`의 `math/rand/v2` 때문입니다. `kridpg`는 validator v10.30.6이 요구해 go 1.26입니다.
 - 대역표는 "데이터 파일로 분리"(11절)를 Go 테이블 리터럴 파일 하나(`phone_table.go`)로 구현합니다. `embed`와 파서를 따로 두지 않습니다. 변경 이력은 CHANGELOG에 적습니다.
-- 하위 모듈은 `kridpg/v0.1.0` 형식으로 따로 태그합니다. `go.work`는 공개 전인 krid를 원격에서 받으려다 실패해서 쓰지 않습니다. 대신 `kridpg/go.mod`에 `replace github.com/spro1/krid => ../`를 두고, krid v0.1.0 공개 후 태그 전에 지웁니다.
+- 하위 모듈은 `kridpg/v0.1.0` 형식으로 따로 태그합니다. `go.work`는 공개 전인 krid를 원격에서 받으려다 실패해서 쓰지 않습니다. krid v0.1.0 공개 전까지 `kridpg/go.mod`에 `replace github.com/spro1/krid => ../`를 두었고, v0.1.0 태그와 함께 지워 지금은 공개된 모듈을 씁니다.
 
 ## 3. 핵심 타입
 

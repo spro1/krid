@@ -39,7 +39,7 @@ krid/                      module github.com/spro1/krid   (go 1.22, standard lib
 
 - Go 1.22 is the minimum, because of `log/slog` and `math/rand/v2` in `kridtest`. `kridpg` is go 1.26 because validator v10.30.6 requires it.
 - The number range table's "split into a data file" (section 11) is implemented as a single Go table literal file (`phone_table.go`). There is no separate `embed` or parser. Change history goes in the CHANGELOG.
-- The submodule is tagged separately in the form `kridpg/v0.1.0`. `go.work` is not used because it tried to fetch the unpublished krid from the remote and failed. Instead, `kridpg/go.mod` has `replace github.com/spro1/krid => ../`, which is removed after krid v0.1.0 is published and before tagging.
+- The submodule is tagged separately in the form `kridpg/v0.1.0`. `go.work` is not used because it tried to fetch the unpublished krid from the remote and failed. Until krid v0.1.0 was published, `kridpg/go.mod` used `replace github.com/spro1/krid => ../`; it was removed when v0.1.0 was tagged, and `kridpg` now requires the published module.
 
 ## 3. Core types
 
