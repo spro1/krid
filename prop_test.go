@@ -49,8 +49,8 @@ func TestValidAllocs(t *testing.T) {
 	cases := map[string]func(){
 		"BRN":    func() { krid.BRN.Valid("120-81-47521") },
 		"CRN":    func() { krid.CRN.Valid("130111-0006246") },
-		"RRN":    func() { krid.RRN.Strict().Valid("900101-1234568") },
-		"FRN":    func() { krid.FRN.Valid("900101-5234561") },
+		"RRN":    func() { krid.RRN.Strict().Valid("900101-3234563") },
+		"FRN":    func() { krid.FRN.Valid("900101-7234566") },
 		"Phone":  func() { krid.Phone.Valid("+82 10-2345-6789") },
 		"Mobile": func() { krid.Mobile.Valid("010-2345-6789") },
 		"Zip":    func() { krid.Zip.Valid("06236") },

@@ -119,7 +119,7 @@ func TestRRN(t *testing.T) {
 		{"900101-123456", krid.ErrLength, "", "12 digits"},
 	})
 	run(t, "RRN.Strict", krid.RRN.Strict().Parse, []vec{
-		{"900101-1234568", nil, "", "checksum ok"},
+		{"900101-3234563", nil, "", "checksum ok; born 2090, so never a real number"},
 		{"900101-1234567", krid.ErrChecksum, "", "checksum off"},
 		{"900230-1234567", krid.ErrDate, "", "date outranks checksum"},
 	})
@@ -158,10 +158,10 @@ func TestFRN(t *testing.T) {
 		t.Errorf("FRN 2000s: %v %v", f.Birth(), f.Female())
 	}
 	run(t, "FRN.Strict", krid.FRN.Strict().Parse, []vec{
-		{"900101-5234561", nil, "", "checksum ok, if the formula is right"},
+		{"900101-7234566", nil, "", "checksum ok; born 2090, so never a real number"},
 		{"900101-5234567", krid.ErrChecksum, "", "checksum off"},
 	})
-	if got := krid.FRN.Mask("900101-5234561"); got != "900101-5******" {
+	if got := krid.FRN.Mask("900101-7234566"); got != "900101-7******" {
 		t.Errorf("Mask = %q", got)
 	}
 }

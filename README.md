@@ -1,12 +1,14 @@
 # krid
 
-한국 식별번호와 연락처 형식을 검증, 정규화, 마스킹하는 Go 패키지입니다. 본체는 표준 라이브러리만 쓰고 네트워크를 쓰지 않습니다. go-playground/validator 태그는 하위 모듈 `krid/playground`로 제공합니다.
+**English** | [한국어](README.ko.md)
+
+A Go package that validates, normalizes and masks Korean identification numbers and contact formats. The core uses only the standard library and never touches the network. Tags for go-playground/validator are in the submodule `krid/playground`.
 
 ```go
 import "github.com/spro1/krid"
 
 krid.BRN.Valid("120-81-47521")          // true
-n, err := krid.BRN.Parse(" 1208147521") // errors.Is(err, krid.ErrChecksum) 등으로 원인 구분
+n, err := krid.BRN.Parse(" 1208147521") // tell causes apart with errors.Is(err, krid.ErrChecksum) etc.
 n.Format()                              // "120-81-47521"
 
 p, _ := krid.Mobile.Parse("+82 10 2345 6789")
@@ -15,13 +17,13 @@ p.E164()                                // "+821023456789"
 
 krid.RRN.Mask("900101-1234567")         // "900101-1******"
 r, _ := krid.RRN.Parse("900101-1234567")
-fmt.Println(r)                          // "9001011******" — 원문은 r.Reveal()
+fmt.Println(r)                          // "9001011******" — the original is r.Reveal()
 ```
 
 ```go
 v := validator.New()
 kridpg.Register(v)
-kridpg.RegisterTranslations(v, koTranslator) // 한국어 오류 메시지 (선택)
+kridpg.RegisterTranslations(v, koTranslator) // Korean error messages (optional)
 
 type Merchant struct {
     BizNo string `validate:"required,kr_brn"`
@@ -29,48 +31,63 @@ type Merchant struct {
 }
 ```
 
-## 지원 범위
+## Supported numbers
 
-| 종류 | 규칙 | 태그 | 확인하는 것 |
+| Number | Rule | Tag | Checks |
 |---|---|---|---|
-| 사업자등록번호 | `BRN` | `kr_brn` | 10자리, 체크섬 |
-| 법인등록번호 | `CRN` | `kr_crn` | 13자리, 체크섬 |
-| 주민등록번호 | `RRN`, `RRN.Strict()` | `kr_rrn`, `kr_rrn_strict` | 13자리, 생년월일, 7번째 자리. Strict는 체크섬까지 |
-| 외국인등록번호 | `FRN`, `FRN.Strict()` | `kr_frn`, `kr_frn_strict` | 위와 같음 |
-| 휴대전화 | `Mobile` | `kr_mobile` | 010. 구 식별번호는 `AllowLegacy()` |
-| 전화번호 | `Phone` | `kr_phone` | 휴대전화, 지역번호, 070, 050x, 080, 대표번호 |
-| 우편번호 | `Zip` | `kr_zip` | 5자리. 구 6자리는 `ErrLegacyZip` |
+| Business registration number (사업자등록번호) | `BRN` | `kr_brn` | 10 digits, component ranges, checksum |
+| Corporate registration number (법인등록번호) | `CRN` | `kr_crn` | 13 digits, checksum |
+| Resident registration number (주민등록번호) | `RRN`, `RRN.Strict()` | `kr_rrn`, `kr_rrn_strict` | 13 digits, birth date, 7th digit. Strict adds the checksum |
+| Foreigner registration number (외국인등록번호) | `FRN`, `FRN.Strict()` | `kr_frn`, `kr_frn_strict` | Same as above |
+| Mobile phone | `Mobile` | `kr_mobile` | 010. Old 01X prefixes with `AllowLegacy()` |
+| Phone | `Phone` | `kr_phone` | Mobile, area codes, 070, 050x, 080, 15xx/16xx/18xx |
+| Postal code (우편번호) | `Zip` | `kr_zip` | 5 digits. The old 6-digit form is `ErrLegacyZip` |
 
-형식이 맞다는 것은 실제로 발급된 번호라는 뜻이 아닙니다.
+A correct format does not mean the number was ever issued.
 
-## 흔한 구현과 다른 점
+## Install
 
-- **2020년 10월 이후 주민등록번호**: 새로 발급된 번호는 뒷자리가 임의 번호라 예전 체크섬을 통과하지 못할 수 있습니다. 인터넷에 도는 코드 대부분은 체크섬을 강제해 정상 사용자를 막습니다. `RRN`은 기본으로 체크섬을 보지 않고, 레거시 데이터 정리에만 `RRN.Strict()`를 씁니다.
-- **`000-00-00000`**: 사업자·법인번호 체크섬을 통과합니다. 폼의 자리 채움 값으로 흔히 들어오므로 거부합니다.
-- **사업자등록번호 마지막 가중치**: 9번째 자리 × 5의 십의 자리를 한 번 더 더하는 단계를 빠뜨린 구현이 많습니다.
-- **정규화**: 하이픈, 공백, 점, 전각 숫자를 받습니다. 그 외 문자는 `ErrChars`로 거부합니다.
-- **로그 마스킹**: 주민·외국인등록번호 타입은 `String()`, `%v`, `%s`, `%q`, `%#v`, `slog`에서 마스킹된 값을 냅니다.
+```sh
+go get github.com/spro1/krid             # core: standard library only
+go get github.com/spro1/krid/playground  # validator tags (optional)
+```
 
-## 마스킹이 막지 못하는 경로
+Requires Go 1.22 or later. `playground` needs Go 1.26 or later because of validator v10.30.6.
 
-- 번호 타입을 필드로 가진 구조체를 `json.Marshal`하면 원문이 나옵니다. JSON 왕복을 위해 `MarshalText`가 원문을 내기 때문입니다. `slog`에 그런 구조체를 통째로 넘겨도 같습니다.
-- 소문자(비공개) 필드에 담긴 번호를 `%v`로 찍거나 `%d`처럼 문자열용이 아닌 서식 동사를 쓰면 `fmt`가 `String()`을 거치지 않고 내부 바이트를 찍습니다. 주민·외국인등록번호는 내부에 뒤섞은(XOR) 값으로 저장해 숫자도 ASCII 코드도 보이지 않게 했습니다. 실수로 로그에 남는 것을 막는 장치일 뿐 암호화는 아닙니다.
+## How it differs from common snippets
 
-## 개인정보
+- **Resident numbers issued from October 2020**: the trailing digits are random, so they may fail the old checksum. Most code found online enforces the checksum and rejects real users. `RRN` skips the checksum by default; use `RRN.Strict()` only to clean up legacy data.
+- **`000-00-00000`**: passes the business and corporate checksums. It is a common form placeholder, so it is rejected.
+- **The last business-number weight**: many implementations forget to add the tens digit of (9th digit × 5) once more.
+- **Normalization**: hyphens, spaces, dots and full-width digits are accepted. Anything else is `ErrChars`.
+- **Masking in logs**: resident and foreigner number types print masked through `String()`, `%v`, `%s`, `%q`, `%#v` and `slog`.
 
-주민등록번호는 개인정보 보호법상 법령에 근거가 있을 때만 처리할 수 있습니다. 이 검증기가 있다는 것이 수집해도 된다는 뜻은 아닙니다. 이 패키지는 값을 저장하거나 전송하지 않습니다.
+## What masking does not cover
 
-테스트에는 `krid/kridtest`로 체크섬만 맞는 가짜 번호를 만들어 쓰세요. 실제 번호를 테스트 코드에 넣지 마세요.
+- `json.Marshal` of a struct holding a number type prints the original, because `MarshalText` must return it for JSON to round-trip. Passing such a struct to `slog` whole does the same.
+- Printing a number held in an unexported field with `%v`, or using a non-string verb such as `%d`, makes `fmt` dump the internal bytes without calling `String()`. Resident and foreigner numbers are stored XOR-scrambled, so neither the digits nor their ASCII codes appear. This guards against accidental logging only; it is not encryption.
 
-## 출처와 한계
+## Privacy
 
-| 규칙 | 출처 | 상태 |
+Under Korea's Personal Information Protection Act, resident registration numbers may only be processed where a law allows it. Having a validator does not make collecting them lawful. This package never stores or transmits values.
+
+In tests, generate fake numbers with valid checksums using `krid/kridtest`. Do not put real numbers in test code.
+
+## Sources and limits
+
+| Rule | Source | Status |
 |---|---|---|
-| 사업자·법인·주민·외국인등록번호 체크섬 | 전자정부 표준프레임워크 `EgovNumberCheckUtil` | 확인. `internal/checksum/egov_test.go`에 원본 로직을 옮겨 두고 종류마다 무작위 입력 10만 건으로 비교 |
-| 사업자등록번호 구성 범위 (세무서 코드 101 이상, 구분 코드 00 아님, 일련번호 0000 아님) | python-stdnum `stdnum/kr/brn.py` | 확인 |
-| 2020년 10월 주민등록번호 개편 | 행정안전부 발표 보도 (2019-12-17): 신규 부여·변경 번호의 성별 자리 뒤 6자리를 임의번호로 | 확인. 외국인등록번호에도 적용되는지는 확인하지 못함 |
-| 01X 휴대전화 식별번호 | 2G 종료 보도 (2021년 LG유플러스 019 종료로 완전 종료) | 확인. 그래서 기본 거부, 저장 데이터용으로 `AllowLegacy()` |
-| 전화번호 대역표 (`phone_table.go`) | 과기정통부 「전기통신번호관리세칙」 (고시 제2021-93호) 제7조, 제11조, 제20조 | 확인: 지역번호 목록, 010·070·지역번호 뒤 국번호 첫 자리 2–9, 대표번호 15YY/16YY/18YY. **미확인**: 050·080 전체 자릿수 (세칙에 없음, 관행을 따름) |
-| 사업자 구분 코드 (`BizNo.Kind()`) | 널리 알려진 표. 국세청 공식 표는 찾지 못함. 80의 뜻은 출처마다 다름 | **미확인**. 검증 결과에는 영향 없음 |
+| Business, corporate, resident and foreigner checksums | eGovFrame `EgovNumberCheckUtil` | Verified. The original logic is ported in `internal/checksum/egov_test.go` and compared on 100,000 random inputs per kind |
+| Business number component ranges (tax office ≥ 101, type ≠ 00, serial ≠ 0000) | python-stdnum `stdnum/kr/brn.py` | Verified |
+| October 2020 resident number reform | Ministry of the Interior and Safety announcement (2019-12-17): the 6 digits after the sex digit are random for newly issued or changed numbers | Verified. Whether it also applies to foreigner numbers is not confirmed |
+| 01X mobile prefixes | 2G shutdown coverage (fully ended with LG U+ 019 in 2021) | Verified. Hence rejected by default, with `AllowLegacy()` for stored data |
+| Phone band table (`phone_table.go`) | MSIT "전기통신번호관리세칙" (Notice 2021-93), Articles 7, 11, 20 | Verified: area codes, exchange digit 2–9 after 010/070/area codes, 15YY/16YY/18YY. **Not verified**: total lengths of 050 and 080 (not in the rule; follows common usage) |
+| Business type codes (`BizNo.Kind()`) | Widely published table. No official NTS table found; the meaning of 80 differs between sources | **Not verified**. Does not affect validation |
 
-전자정부 구현과 다른 점: 외국인등록번호의 세기를 전자정부는 생년 첫 자리(0–2면 2000년대)로 정하지만, krid는 7번째 자리(5·6은 1900년대, 7·8은 2000년대)로 정합니다. 주민등록번호와 같은 규칙입니다.
+Difference from eGovFrame: eGovFrame picks a foreigner number's century from the first year digit (0–2 means 2000s); krid uses the 7th digit (5/6 for 1900s, 7/8 for 2000s), the same rule as resident numbers.
+
+## Documents
+
+- [Architecture](docs/architecture.md): package layout, processing flow, masking and privacy design, test strategy
+- [Design](docs/krid-design.md) and [implementation design](docs/krid-impl.md) (Korean): background of decisions and what changed during implementation
+- [CHANGELOG](CHANGELOG.md)

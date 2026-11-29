@@ -9,7 +9,7 @@ import (
 )
 
 func FuzzParse(f *testing.F) {
-	for _, s := range []string{"", "120-81-47521", "900101-1234568", "+82 10-2345-6789", "８２", "135-080", "\xff", "+"} {
+	for _, s := range []string{"", "120-81-47521", "900101-3234563", "+82 10-2345-6789", "８２", "135-080", "\xff", "+"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {

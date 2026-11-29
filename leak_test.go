@@ -11,8 +11,8 @@ import (
 )
 
 func TestNoLeak(t *testing.T) {
-	r, _ := krid.RRN.Parse("900101-1234568")
-	f, _ := krid.FRN.Parse("900101-5234561")
+	r, _ := krid.RRN.Parse("900101-3234563")
+	f, _ := krid.FRN.Parse("900101-7234566")
 	for _, v := range []any{r, f, &r} {
 		for _, verb := range []string{"%v", "%+v", "%s", "%q", "%#v", "%x"} {
 			out := fmt.Sprintf(verb, v)
@@ -37,7 +37,7 @@ func TestNoLeak(t *testing.T) {
 	if out := buf.String(); strings.Contains(out, "23456") || strings.Contains(out, "50 51 52 53 54") {
 		t.Errorf("unexported field leaked: %s", out)
 	}
-	if got := fmt.Sprint(r); got != "9001011******" {
+	if got := fmt.Sprint(r); got != "9001013******" {
 		t.Errorf("Sprint = %q", got)
 	}
 }
