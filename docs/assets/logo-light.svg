@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="440" height="132" viewBox="0 0 440 132" role="img" aria-label="krid">
+  <text x="220" y="70" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="64" font-weight="700" fill="#141c28" letter-spacing="2">krid</text>
+  <line x1="92" y1="88" x2="348" y2="88" stroke="#d6dce5" stroke-width="2"/>
+  <text x="220" y="118" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="22" fill="#586374" letter-spacing="1">900101-1<tspan fill="#1b56c4" font-weight="700">******</tspan></text>
+</svg>

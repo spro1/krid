@@ -63,9 +63,31 @@ func TestValidAllocs(t *testing.T) {
 }
 
 func BenchmarkValid(b *testing.B) {
+	cases := []struct {
+		name  string
+		valid func(string) bool
+		in    string
+	}{
+		{"BRN", krid.BRN.Valid, "120-81-47521"},
+		{"CRN", krid.CRN.Valid, "130111-0006246"},
+		{"RRN", krid.RRN.Valid, "900101-1234567"},
+		{"RRN.Strict", krid.RRN.Strict().Valid, "900101-3234563"},
+		{"Phone", krid.Phone.Valid, "+82 10-2345-6789"},
+		{"Zip", krid.Zip.Valid, "06236"},
+	}
+	for _, c := range cases {
+		b.Run(c.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for range b.N {
+				c.valid(c.in)
+			}
+		})
+	}
+}
+
+func BenchmarkMask(b *testing.B) {
+	b.ReportAllocs()
 	for range b.N {
-		krid.BRN.Valid("120-81-47521")
-		krid.RRN.Valid("900101-1234567")
-		krid.Phone.Valid("010-2345-6789")
+		krid.RRN.Mask("900101-1234567")
 	}
 }
