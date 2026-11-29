@@ -15,7 +15,7 @@ Business · Corporate · Resident · Foreigner registration numbers · Phone num
 [![Go version](https://img.shields.io/github/go-mod/go-version/spro1/krid)](go.mod)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-[**Intro page & live checker**](https://spro1.github.io/krid/) · [Documentation](https://pkg.go.dev/github.com/spro1/krid) · [Architecture](docs/architecture.md) · [한국어](README.ko.md)
+[**Intro page & live checker**](https://spro1.github.io/krid/en.html) · [Documentation](https://pkg.go.dev/github.com/spro1/krid) · [Architecture](docs/architecture.md) · [한국어](README.ko.md)
 
 </div>
 

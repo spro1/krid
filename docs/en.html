@@ -1,0 +1,524 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A Go package that validates, normalizes and masks Korean ID numbers and contact formats: business, corporate, resident and foreigner registration numbers, phone numbers and postal codes.">
+<meta property="og:title" content="krid">
+<meta property="og:description" content="Validate, normalize and mask Korean ID numbers and contact formats in Go">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://spro1.github.io/krid/en.html">
+<link rel="alternate" hreflang="ko" href="https://spro1.github.io/krid/">
+<link rel="icon" href="assets/logo-light.svg" type="image/svg+xml">
+<title>krid</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: a document-form page. Hero pairs the pitch with a live checker panel; sections below read like a spec sheet. */
+:root {
+  --bg: #f3f5f8;
+  --surface: #ffffff;
+  --ink: #141c28;
+  --muted: #586374;
+  --line: #d6dce5;
+  --accent: #1b56c4;
+  --accent-soft: #e6eefc;
+  --ok: #17784a;
+  --ok-soft: #e3f4ea;
+  --bad: #b0261d;
+  --bad-soft: #fbe8e6;
+  --code-bg: #eef1f6;
+  --sans: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e131a; --surface: #151c26; --ink: #e4e9f1; --muted: #9aa5b5; --line: #273140;
+    --accent: #79a6ff; --accent-soft: #1a2944; --ok: #55c993; --ok-soft: #13291f;
+    --bad: #ff8a80; --bad-soft: #33191a; --code-bg: #1b2330; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e131a; --surface: #151c26; --ink: #e4e9f1; --muted: #9aa5b5; --line: #273140;
+  --accent: #79a6ff; --accent-soft: #1a2944; --ok: #55c993; --ok-soft: #13291f;
+  --bad: #ff8a80; --bad-soft: #33191a; --code-bg: #1b2330; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+img { max-width: 100%; }
+body {
+  margin: 0;
+  background: var(--bg); color: var(--ink);
+  font-family: var(--sans); font-size: 16px; line-height: 1.7;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 4rem;
+}
+.wrap { max-width: 1080px; margin: 0 auto; }
+h1, h2, h3 { line-height: 1.25; text-wrap: balance; margin: 0; }
+h2 { font-size: 1.5rem; font-weight: 700; }
+p { margin: 0; }
+code, .mono { font-family: var(--mono); font-size: 0.92em; }
+a { color: var(--accent); }
+a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* top bar */
+.bar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding-block: 1.25rem; border-bottom: 1px solid var(--line); }
+.brand { font-family: var(--mono); font-weight: 600; font-size: 1.1rem; letter-spacing: 0.02em; }
+.brand span { color: var(--muted); font-weight: 400; }
+.bar nav { display: flex; gap: 1.25rem; flex-wrap: wrap; font-size: 0.9rem; }
+.bar nav a { color: var(--muted); text-decoration: none; }
+.bar nav a:hover { color: var(--ink); }
+
+/* hero */
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 3rem; align-items: start; padding-block: 3.5rem 3rem; }
+.hero h1 { font-size: clamp(2rem, 4.2vw, 2.9rem); font-weight: 700; letter-spacing: -0.01em; }
+.hero h1 .digits { font-family: var(--mono); font-weight: 500; color: var(--accent); }
+.lede { margin-top: 1.25rem; color: var(--muted); max-width: 34em; }
+.facts { margin-top: 1.5rem; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.fact { font-size: 0.82rem; padding: 0.2rem 0.65rem; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); background: var(--surface); }
+.install { margin-top: 1.75rem; display: flex; align-items: stretch; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); max-width: 30rem; overflow: hidden; }
+.install code { flex: 1; min-width: 0; padding: 0.7rem 0.9rem; overflow-x: auto; white-space: nowrap; font-size: 0.88rem; }
+.install button { border: 0; border-left: 1px solid var(--line); background: var(--code-bg); color: var(--ink); padding: 0 1rem; font: inherit; font-size: 0.85rem; cursor: pointer; }
+.install button:hover { background: var(--accent-soft); }
+
+/* checker panel */
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.panel-head { padding: 1rem 1.1rem 0.9rem; border-bottom: 1px solid var(--line); display: grid; gap: 0.6rem; }
+.panel-head label { font-size: 0.8rem; color: var(--muted); letter-spacing: 0.04em; }
+#q { width: 100%; font-family: var(--mono); font-size: 1.15rem; padding: 0.65rem 0.8rem; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
+.samples { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.samples button { font-family: var(--mono); font-size: 0.78rem; padding: 0.2rem 0.55rem; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+.samples button:hover { color: var(--ink); border-color: var(--accent); }
+.results { overflow-x: auto; }
+.results table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+.results th { text-align: left; font-weight: 500; color: var(--muted); font-size: 0.75rem; letter-spacing: 0.05em; padding: 0.55rem 0.8rem; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.results td { padding: 0.6rem 0.8rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+.results tr:last-child td { border-bottom: 0; }
+.results td.k { white-space: nowrap; font-weight: 500; }
+.results td.k small { display: block; font-family: var(--mono); font-weight: 400; color: var(--muted); font-size: 0.75rem; }
+.results td.v { font-family: var(--mono); white-space: nowrap; }
+.results td.note { color: var(--muted); font-size: 0.8rem; min-width: 9rem; }
+.chip { display: inline-block; font-family: var(--mono); font-size: 0.75rem; padding: 0.05rem 0.45rem; border-radius: 4px; white-space: nowrap; }
+.chip.ok { background: var(--ok-soft); color: var(--ok); }
+.chip.bad { background: var(--bad-soft); color: var(--bad); }
+.chip.idle { color: var(--muted); border: 1px dashed var(--line); }
+tr.dim td { opacity: 0.55; }
+.panel-foot { padding: 0.7rem 1.1rem; font-size: 0.78rem; color: var(--muted); border-top: 1px solid var(--line); background: var(--bg); }
+
+/* sections */
+section { padding-block: 3rem 0; }
+.sec-head { display: grid; gap: 0.4rem; margin-bottom: 1.5rem; max-width: 42em; }
+.sec-head p { color: var(--muted); }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+.point { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1.2rem 1.25rem; display: grid; gap: 0.6rem; align-content: start; }
+.point h3 { font-size: 1.05rem; }
+.point p { color: var(--muted); font-size: 0.93rem; }
+.point .eg { font-family: var(--mono); font-size: 0.82rem; background: var(--code-bg); border-radius: 6px; padding: 0.45rem 0.6rem; overflow-x: auto; white-space: nowrap; }
+.tbl { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.tbl table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+.tbl th, .tbl td { text-align: left; padding: 0.7rem 0.95rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+.tbl th { font-weight: 500; color: var(--muted); font-size: 0.8rem; letter-spacing: 0.04em; white-space: nowrap; }
+.tbl tr:last-child td { border-bottom: 0; }
+.tbl td code { white-space: nowrap; }
+.status-ok { color: var(--ok); font-weight: 500; white-space: nowrap; }
+.status-open { color: var(--bad); font-weight: 500; white-space: nowrap; }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; }
+pre { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.1rem; overflow-x: auto; font-family: var(--mono); font-size: 0.85rem; line-height: 1.65; }
+pre .c { color: var(--muted); }
+pre .s { color: var(--ok); }
+.caption { font-size: 0.8rem; color: var(--muted); margin-bottom: 0.5rem; letter-spacing: 0.04em; }
+.notice { margin-top: 1rem; padding: 1rem 1.2rem; border-left: 3px solid var(--bad); background: var(--surface); border-radius: 0 8px 8px 0; color: var(--ink); font-size: 0.93rem; max-width: 46em; }
+footer { margin-top: 4rem; padding-top: 1.5rem; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; color: var(--muted); font-size: 0.85rem; }
+
+@media (max-width: 860px) {
+  .hero { grid-template-columns: 1fr; gap: 2rem; padding-block: 2.5rem 2rem; }
+  .grid3, .two { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .results td { transition: background-color 160ms ease; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="bar">
+    <div class="brand">krid <span>v0.1</span></div>
+    <nav aria-label="On this page">
+      <a href="#support">Numbers</a>
+      <a href="#why">Why krid</a>
+      <a href="#use">Usage</a>
+      <a href="#sources">Sources</a>
+      <a href="https://github.com/spro1/krid">GitHub</a>
+      <a href="./" lang="ko" hreflang="ko">한국어</a>
+    </nav>
+  </header>
+
+  <div class="hero">
+    <div>
+      <h1>Validate Korean numbers <span class="digits">correctly</span>. Log them as <span class="digits">******</span>.</h1>
+      <p class="lede">A Go package that validates, normalizes and masks business, corporate, resident and foreigner registration numbers, phone numbers and postal codes, with the same API shape for each. The core uses only the standard library and never touches the network.</p>
+      <div class="facts">
+        <span class="fact">0 dependencies</span>
+        <span class="fact">0 allocs in Valid</span>
+        <span class="fact">9 validator tags</span>
+        <span class="fact">MIT</span>
+      </div>
+      <div class="install">
+        <code id="install-cmd">go get github.com/spro1/krid</code>
+        <button type="button" id="copy">Copy</button>
+      </div>
+    </div>
+
+    <div class="panel" aria-label="Number checker">
+      <div class="panel-head">
+        <label for="q">Type a number. Every rule checks it at once</label>
+        <input id="q" type="text" autocomplete="off" spellcheck="false" value="120-81-47521">
+        <div class="samples" aria-label="Example inputs">
+          <button type="button" data-v="120-81-47521">120-81-47521</button>
+          <button type="button" data-v="900101-1234567">900101-1234567</button>
+          <button type="button" data-v="+82 10 2345 6789">+82 10 2345 6789</button>
+          <button type="button" data-v="010-1234-5678">010-1234-5678</button>
+          <button type="button" data-v="１５８８-１２３４">１５８８-１２３４</button>
+          <button type="button" data-v="135-080">135-080</button>
+          <button type="button" data-v="000-00-00000">000-00-00000</button>
+        </div>
+      </div>
+      <div class="results">
+        <table>
+          <thead><tr><th>Rule</th><th>Result</th><th>Format</th><th>Mask</th><th>Details</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <p class="panel-foot">This checker runs krid's rules inside your browser. Nothing you type is sent anywhere. The resident number in the examples is made up.</p>
+    </div>
+  </div>
+
+  <section id="support">
+    <div class="sec-head">
+      <h2>Supported numbers</h2>
+      <p>A correct format does not mean the number was ever issued. krid never checks existence.</p>
+    </div>
+    <div class="tbl">
+      <table>
+        <thead><tr><th>Number</th><th>Rule</th><th>validator tag</th><th>Checks</th></tr></thead>
+        <tbody>
+          <tr><td>Business registration number<br><small lang="ko">사업자등록번호</small></td><td><code>BRN</code></td><td><code>kr_brn</code></td><td>10 digits, tax office / type / serial ranges, checksum</td></tr>
+          <tr><td>Corporate registration number<br><small lang="ko">법인등록번호</small></td><td><code>CRN</code></td><td><code>kr_crn</code></td><td>13 digits, checksum</td></tr>
+          <tr><td>Resident registration number<br><small lang="ko">주민등록번호</small></td><td><code>RRN</code>, <code>RRN.Strict()</code></td><td><code>kr_rrn</code>, <code>kr_rrn_strict</code></td><td>13 digits, birth date, 7th digit. Strict adds the checksum</td></tr>
+          <tr><td>Foreigner registration number<br><small lang="ko">외국인등록번호</small></td><td><code>FRN</code>, <code>FRN.Strict()</code></td><td><code>kr_frn</code>, <code>kr_frn_strict</code></td><td>Same as resident numbers</td></tr>
+          <tr><td>Mobile phone</td><td><code>Mobile</code></td><td><code>kr_mobile</code></td><td>010-ABYY-YYYY (A = 2–9). Old 01X prefixes with <code>AllowLegacy()</code></td></tr>
+          <tr><td>Phone</td><td><code>Phone</code></td><td><code>kr_phone</code></td><td>Mobile, 17 area codes, 070, 050x, 080, 15xx/16xx/18xx</td></tr>
+          <tr><td>Postal code<br><small lang="ko">우편번호</small></td><td><code>Zip</code></td><td><code>kr_zip</code></td><td>5 digits. The old 6-digit form gets its own <code>ErrLegacyZip</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="why">
+    <div class="sec-head">
+      <h2>How it differs from copied snippets</h2>
+      <p>Anyone can write this in half an hour, so wrong versions get copied from project to project.</p>
+    </div>
+    <div class="grid3">
+      <div class="point">
+        <h3>Accepts resident numbers issued since October 2020</h3>
+        <p>New numbers have 6 random digits after the sex digit, so they can fail the old checksum. The default rule skips the checksum; use Strict only to clean up legacy data.</p>
+        <div class="eg">krid.RRN.Valid(s)  krid.RRN.Strict().Valid(s)</div>
+      </div>
+      <div class="point">
+        <h3>Keeps the original out of logs</h3>
+        <p>Resident and foreigner number types print masked through String, %v, %s, %q, %#v and slog. The original comes out only through Reveal(). Digits are stored scrambled, so even a dump of an unexported field shows none.</p>
+        <div class="eg">fmt.Println(r)  // 9001011******</div>
+      </div>
+      <div class="point">
+        <h3>Tells you why it failed</h3>
+        <p>Errors are six unwrapped sentinels, so a form can say "wrong number of digits" apart from "please check the number". When several rules fail, one error comes back in a fixed order.</p>
+        <div class="eg">ErrChars → ErrLength → ErrPrefix → ErrDate → ErrChecksum</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="use">
+    <div class="sec-head">
+      <h2>Usage</h2>
+      <p>Every kind of number has the same Valid, Parse and Mask. A parsed value has a canonical form, a hyphenated form and JSON encoding.</p>
+    </div>
+    <div class="two">
+      <div>
+        <p class="caption">Core</p>
+<pre><code>n, err := krid.BRN.Parse(<span class="s">" 1208147521"</span>)
+<span class="c">// errors.Is(err, krid.ErrChecksum), …</span>
+n.Format()  <span class="c">// "120-81-47521"</span>
+n.Kind()    <span class="c">// 영리법인 본점 (for-profit corp., head office)</span>
+
+p, _ := krid.Mobile.Parse(<span class="s">"+82 10 2345 6789"</span>)
+p.Format()  <span class="c">// "010-2345-6789"</span>
+p.E164()    <span class="c">// "+821023456789"</span>
+
+krid.RRN.Mask(<span class="s">"900101-1234567"</span>)
+<span class="c">// "900101-1******"</span></code></pre>
+      </div>
+      <div>
+        <p class="caption">validator tags (krid/kridpg)</p>
+<pre><code>v := validator.New()
+kridpg.Register(v)
+kridpg.RegisterTranslations(v, ko) <span class="c">// Korean messages</span>
+
+<span class="c">type</span> Merchant <span class="c">struct</span> {
+    BizNo <span class="c">string</span> <span class="s">`validate:"required,kr_brn"`</span>
+    Phone <span class="c">string</span> <span class="s">`validate:"omitempty,kr_phone"`</span>
+    Zip   <span class="c">string</span> <span class="s">`validate:"kr_zip"`</span>
+}
+<span class="c">// BizNo은(는) 올바른 사업자등록번호가 아닙니다</span>
+<span class="c">// ("BizNo is not a valid business registration number")</span></code></pre>
+      </div>
+    </div>
+    <p class="notice">Under Korea's Personal Information Protection Act, resident registration numbers may only be processed where a law allows it. Having a validator does not make collecting them lawful. In tests, use numbers from <code>krid/kridtest</code>; its resident and foreigner numbers are born in the 2090s, so they cannot be real.</p>
+  </section>
+
+  <section id="sources">
+    <div class="sec-head">
+      <h2>A source for every rule</h2>
+      <p>A wrong rule blocks real users. What was verified and what was not is listed separately.</p>
+    </div>
+    <div class="tbl">
+      <table>
+        <thead><tr><th>Rule</th><th>Source</th><th>Status</th></tr></thead>
+        <tbody>
+          <tr><td>All 4 checksums</td><td>eGovFrame <code>EgovNumberCheckUtil</code>. Logic ported and compared on 100,000 random inputs per kind</td><td class="status-ok">Verified</td></tr>
+          <tr><td>Business number component ranges</td><td>python-stdnum <code>stdnum/kr/brn.py</code></td><td class="status-ok">Verified</td></tr>
+          <tr><td>2020 resident number reform</td><td>Ministry of the Interior and Safety (2019-12-17). Whether it applies to foreigner numbers is unconfirmed</td><td class="status-ok">Verified</td></tr>
+          <tr><td>Phone band table</td><td>MSIT 「전기통신번호관리세칙」 Notice 2021-93, Articles 7, 11, 20</td><td class="status-ok">Verified</td></tr>
+          <tr><td>Total lengths of 050 and 080</td><td>Not in the rules. Follows common usage</td><td class="status-open">Not verified</td></tr>
+          <tr><td>Business type codes (<code>Kind()</code>)</td><td>Widely published table; no official NTS table found. Does not affect validation</td><td class="status-open">Not verified</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer>
+    <span>krid · MIT License</span>
+    <span>Go 1.22+ · standard library only</span>
+    <a href="https://github.com/spro1/krid">github.com/spro1/krid</a>
+    <a href="https://pkg.go.dev/github.com/spro1/krid">pkg.go.dev</a>
+    <a href="https://github.com/spro1/krid/blob/main/docs/architecture.md">Architecture</a>
+  </footer>
+</div>
+
+<script>
+// Port of krid's rules (digits.go, brn.go, crn.go, rrn.go, phone.go, phone_table.go, zip.go).
+function normalize(s, max, extra) {
+  extra = extra || "";
+  let d = "", over = false;
+  for (const ch of s) {
+    const c = ch.codePointAt(0);
+    let dig = null;
+    if (c >= 48 && c <= 57) dig = ch;
+    else if (c >= 0xFF10 && c <= 0xFF19) dig = String.fromCharCode(c - 0xFF10 + 48);
+    if (dig === null) {
+      if (ch === "-" || ch === " " || ch === "\t" || ch === "." || extra.includes(ch)) continue;
+      return { err: "ErrChars" };
+    }
+    if (d.length >= max) { over = true; continue; }
+    d += dig;
+  }
+  return over ? { err: "ErrLength" } : { d };
+}
+function fixed(s, n) {
+  const r = normalize(s, n);
+  if (r.err) return r;
+  return r.d.length === n ? r : { err: "ErrLength" };
+}
+const isDigit = (ch) => /\p{N}/u.test(ch); // same as Go unicode.IsNumber
+function maskDigits(s, from, keepTail) {
+  const chars = Array.from(s);
+  const n = chars.filter(isDigit).length;
+  if (from < 0) from += n;
+  from = Math.max(from, 0);
+  const to = n - keepTail;
+  let i = 0;
+  return chars.map((ch) => {
+    if (!isDigit(ch)) return ch;
+    const out = (i >= from && i < to) ? "*" : ch;
+    i++;
+    return out;
+  }).join("");
+}
+const num = (d, i) => d.charCodeAt(i) - 48;
+function join(d, cuts) {
+  let out = "", prev = 0;
+  for (const c of cuts) {
+    if (c <= prev || c >= d.length) continue;
+    out += d.slice(prev, c) + "-"; prev = c;
+  }
+  return out + d.slice(prev);
+}
+
+function brnCheck(d) {
+  const w = [1, 3, 7, 1, 3, 7, 1, 3, 5];
+  let sum = 0;
+  for (let i = 0; i < 9; i++) sum += num(d, i) * w[i];
+  sum += Math.floor(num(d, 8) * 5 / 10);
+  return (10 - sum % 10) % 10;
+}
+function crnCheck(d) {
+  let sum = 0;
+  for (let i = 0; i < 12; i++) sum += num(d, i) * (1 + i % 2);
+  return (10 - sum % 10) % 10;
+}
+function idSum(d) {
+  const w = [2, 3, 4, 5, 6, 7, 8, 9, 2, 3, 4, 5];
+  let sum = 0;
+  for (let i = 0; i < 12; i++) sum += num(d, i) * w[i];
+  return sum;
+}
+const rrnCheck = (d) => (11 - idSum(d) % 11) % 10;
+const frnCheck = (d) => ((11 - idSum(d) % 11) % 10 + 2) % 10;
+
+function bizKind(d) {
+  const c = num(d, 3) * 10 + num(d, 4);
+  if (c >= 1 && c <= 79) return "Individual, taxable";
+  if (c >= 90) return "Individual, tax-exempt";
+  if ([81, 86, 87, 88].includes(c)) return "For-profit corp., head office";
+  if (c === 85) return "For-profit corp., branch";
+  if (c === 82) return "Non-profit corp.";
+  if (c === 83) return "Government";
+  if (c === 84) return "Foreign corp.";
+  if (c === 80 || c === 89) return "Other";
+  return "Unknown";
+}
+function parseBRN(s) {
+  const r = fixed(s, 10);
+  if (r.err) return r;
+  const d = r.d;
+  if (d.slice(0, 3) < "101" || d.slice(3, 5) === "00" || d.slice(5, 9) === "0000") return { err: "ErrPrefix" };
+  if (brnCheck(d) !== num(d, 9)) return { err: "ErrChecksum" };
+  return { d, format: join(d, [3, 5]), note: bizKind(d) };
+}
+function parseCRN(s) {
+  const r = fixed(s, 13);
+  if (r.err) return r;
+  const d = r.d;
+  if (/^0+$/.test(d)) return { err: "ErrPrefix" };
+  if (crnCheck(d) !== num(d, 12)) return { err: "ErrChecksum" };
+  return { d, format: join(d, [6]) };
+}
+const CENTURY = { "1": [1900, false], "2": [1900, false], "3": [2000, false], "4": [2000, false], "9": [1800, false], "0": [1800, false], "5": [1900, true], "6": [1900, true], "7": [2000, true], "8": [2000, true] };
+function daysIn(y, m) {
+  if (m === 2) return (y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0)) ? 29 : 28;
+  return [4, 6, 9, 11].includes(m) ? 30 : 31;
+}
+function parseID(s, foreign) {
+  const r = fixed(s, 13);
+  if (r.err) return r;
+  const d = r.d, c = CENTURY[d[6]];
+  if (!c || c[1] !== foreign) return { err: "ErrPrefix" };
+  const y = c[0] + num(d, 0) * 10 + num(d, 1), m = num(d, 2) * 10 + num(d, 3), day = num(d, 4) * 10 + num(d, 5);
+  if (m < 1 || m > 12 || day < 1 || day > daysIn(y, m)) return { err: "ErrDate" };
+  const strictOK = (foreign ? frnCheck(d) : rrnCheck(d)) === num(d, 12);
+  const female = num(d, 6) % 2 === 0;
+  return {
+    d, format: join(d, [6]),
+    note: `Born ${y}-${String(m).padStart(2, "0")}-${String(day).padStart(2, "0")}, ${female ? "female" : "male"}. Strict: ${strictOK ? "pass" : "ErrChecksum"}`
+  };
+}
+
+const LAND = ["031", "032", "033", "041", "042", "043", "044", "051", "052", "053", "054", "055", "061", "062", "063", "064"];
+const PHONE_TABLE = [
+  ["010", "Mobile", 11, 11, 3, true],
+  ...["011", "016", "017", "018", "019"].map((p) => [p, "Mobile (legacy prefix)", 10, 11, 3, false]),
+  ["02", "Landline (Seoul)", 9, 10, 2, true],
+  ...LAND.map((p) => [p, "Landline", 10, 11, 3, true]),
+  ["070", "VoIP", 11, 11, 3, true],
+  ["050", "Personal number", 11, 12, 4, false],
+  ["080", "Toll-free", 10, 11, 3, false],
+  ...["15", "16", "18"].map((p) => [p, "Representative", 8, 8, 4, false]),
+];
+function parsePhone(s, mobileOnly, legacy) {
+  let t = s.replace(/^[ \t]+/, "");
+  const plus = t.startsWith("+");
+  if (plus) t = t.slice(1);
+  const r = normalize(t, 14, "()");
+  if (r.err) return r;
+  let d = r.d;
+  const cc = d.startsWith("82");
+  if (cc) {
+    d = d.slice(2);
+    if (d.length === 0 || d[0] !== "0") d = "0" + d;
+  }
+  if (d.length === 0 || d.length > 12) return { err: "ErrLength" };
+  if (plus && !cc) return { err: "ErrPrefix" };
+  const e = PHONE_TABLE.find((row) => d.startsWith(row[0]));
+  if (!e) return { err: "ErrPrefix" };
+  const [prefix, kind, min, max, split, exch] = e;
+  if (d.length < min || d.length > max) return { err: "ErrLength" };
+  if (exch && d[prefix.length] < "2") return { err: "ErrPrefix" };
+  if (kind.startsWith("Mobile (legacy") && !legacy) return { err: "ErrPrefix" };
+  if (mobileOnly && !kind.startsWith("Mobile")) return { err: "ErrPrefix" };
+  const rep = kind === "Representative";
+  return { d, kind, split, rep, format: join(d, [split, d.length - 4]), note: rep ? kind + ", no E.164 form" : kind + ", +82" + d.slice(1) };
+}
+function maskPhone(s, mobileOnly) {
+  const p = parsePhone(s, mobileOnly, false);
+  if (p.err || p.rep) return maskDigits(s, 0, 4);
+  return maskDigits(s, -(p.d.length - p.split), 4);
+}
+function parseZip(s) {
+  const r = normalize(s, 6);
+  if (r.err) return r;
+  if (r.d.length === 5) return { d: r.d, format: r.d };
+  return { err: r.d.length === 6 ? "ErrLegacyZip" : "ErrLength" };
+}
+
+const RULES = [
+  { name: "Business reg. no.", id: "BRN", parse: parseBRN, mask: (s) => maskDigits(s, 5, 0) },
+  { name: "Corporate reg. no.", id: "CRN", parse: parseCRN, mask: (s) => maskDigits(s, 6, 0) },
+  { name: "Resident reg. no.", id: "RRN", parse: (s) => parseID(s, false), mask: (s) => maskDigits(s, 7, 0) },
+  { name: "Foreigner reg. no.", id: "FRN", parse: (s) => parseID(s, true), mask: (s) => maskDigits(s, 7, 0) },
+  { name: "Mobile", id: "Mobile", parse: (s) => parsePhone(s, true, false), mask: (s) => maskPhone(s, true) },
+  { name: "Phone", id: "Phone", parse: (s) => parsePhone(s, false, false), mask: (s) => maskPhone(s, false) },
+  { name: "Postal code", id: "Zip", parse: parseZip, mask: null },
+];
+const ERR_HINT = {
+  ErrChars: "A character other than digits, hyphens, spaces or dots",
+  ErrLength: "Wrong number of digits",
+  ErrPrefix: "Unknown prefix, type digit or component range",
+  ErrDate: "The birth date is not a real date",
+  ErrChecksum: "The check digit does not match",
+  ErrLegacyZip: "Old 6-digit postal code (before 2015)",
+};
+
+const rows = document.getElementById("rows");
+const q = document.getElementById("q");
+function esc(s) { return s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+function render() {
+  const s = q.value;
+  rows.innerHTML = RULES.map((rule) => {
+    if (s.trim() === "") {
+      return `<tr class="dim"><td class="k">${rule.name}<small>${rule.id}</small></td><td><span class="chip idle">Waiting</span></td><td class="v"></td><td class="v"></td><td class="note"></td></tr>`;
+    }
+    const r = rule.parse(s);
+    const mask = rule.mask ? esc(rule.mask(s)) : "—";
+    if (r.err) {
+      return `<tr class="dim"><td class="k">${rule.name}<small>${rule.id}</small></td><td><span class="chip bad">${r.err}</span></td><td class="v">—</td><td class="v">${mask}</td><td class="note">${ERR_HINT[r.err]}</td></tr>`;
+    }
+    return `<tr><td class="k">${rule.name}<small>${rule.id}</small></td><td><span class="chip ok">Pass</span></td><td class="v">${esc(r.format)}</td><td class="v">${mask}</td><td class="note">${esc(r.note || "")}</td></tr>`;
+  }).join("");
+}
+q.addEventListener("input", render);
+document.querySelectorAll(".samples button").forEach((b) => b.addEventListener("click", () => { q.value = b.dataset.v; render(); q.focus(); }));
+document.getElementById("copy").addEventListener("click", async (ev) => {
+  const btn = ev.currentTarget, text = document.getElementById("install-cmd").textContent;
+  try { await navigator.clipboard.writeText(text); btn.textContent = "Copied"; }
+  catch (e) {
+    const range = document.createRange(); range.selectNodeContents(document.getElementById("install-cmd"));
+    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range); btn.textContent = "Selected";
+  }
+  setTimeout(() => { btn.textContent = "Copy"; }, 1500);
+});
+render();
+</script>
+</body>
+</html>
