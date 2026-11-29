@@ -37,6 +37,13 @@ func TestNoLeak(t *testing.T) {
 	if out := buf.String(); strings.Contains(out, "23456") || strings.Contains(out, "50 51 52 53 54") {
 		t.Errorf("unexported field leaked: %s", out)
 	}
+	// Known and documented: encoders that use MarshalText print the original, so JSON
+	// round-trips. Pin it so a change to this behaviour is deliberate.
+	buf.Reset()
+	slog.New(slog.NewJSONHandler(&buf, nil)).Info("x", "p", struct{ RRN krid.ResidentNo }{r})
+	if !strings.Contains(buf.String(), `"RRN":"9001013234563"`) {
+		t.Errorf("slog JSON of a containing struct changed: %s", buf.String())
+	}
 	if got := fmt.Sprint(r); got != "9001013******" {
 		t.Errorf("Sprint = %q", got)
 	}

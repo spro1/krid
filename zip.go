@@ -8,9 +8,13 @@ type ZipRule struct{}
 var Zip ZipRule
 
 // ZipCode is a validated 5-digit postal code.
-type ZipCode struct{ d digits }
+type ZipCode struct {
+	_ [0]*ZipCode // blocks conversion from other number types with the same layout
+	d digits
+}
 
-// Parse returns ErrLegacyZip for the old 6-digit format so forms can say so.
+// Parse normalizes s and validates it. Errors: ErrChars, ErrLegacyZip for the
+// old 6-digit format (so forms can say so), ErrLength otherwise.
 func (ZipRule) Parse(s string) (ZipCode, error) {
 	d, err := normalize(s, 6, "")
 	if err != nil {
@@ -18,20 +22,29 @@ func (ZipRule) Parse(s string) (ZipCode, error) {
 	}
 	switch d.n {
 	case 5:
-		return ZipCode{d}, nil
+		return ZipCode{d: d}, nil
 	case 6:
 		return ZipCode{}, ErrLegacyZip
 	}
 	return ZipCode{}, ErrLength
 }
 
+// Valid reports whether Parse succeeds. It does not allocate.
 func (r ZipRule) Valid(s string) bool { _, err := r.Parse(s); return err == nil }
 
-func (z ZipCode) String() string               { return z.d.str() }
-func (z ZipCode) Format() string               { return z.d.str() }
-func (z ZipCode) IsZero() bool                 { return z.d.n == 0 }
+// String returns the 5 digits.
+func (z ZipCode) String() string { return z.d.str() }
+
+// Format returns the 5 digits; postal codes have no separators.
+func (z ZipCode) Format() string { return z.d.str() }
+
+// IsZero reports whether z is the empty zero value.
+func (z ZipCode) IsZero() bool { return z.d.n == 0 }
+
+// MarshalText returns the 5 digits.
 func (z ZipCode) MarshalText() ([]byte, error) { return []byte(z.d.str()), nil }
 
+// UnmarshalText parses b with Zip. Empty input gives the zero value.
 func (z *ZipCode) UnmarshalText(b []byte) error {
-	return unmarshalText(z, b, Zip.Parse)
+	return unmarshalText(z, b, ZipRule{}.Parse)
 }

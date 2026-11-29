@@ -6,7 +6,7 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/spro1/krid.svg)](https://pkg.go.dev/github.com/spro1/krid)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-A Go package that validates, normalizes and masks Korean identification numbers and contact formats. The core uses only the standard library and never touches the network. Tags for go-playground/validator are in the submodule `krid/playground`.
+A Go package that validates, normalizes and masks Korean identification numbers and contact formats. The core uses only the standard library and never touches the network. Tags for go-playground/validator are in the submodule `krid/kridpg`.
 
 ```go
 import "github.com/spro1/krid"
@@ -17,7 +17,7 @@ n.Format()                              // "120-81-47521"
 
 p, _ := krid.Mobile.Parse("+82 10 2345 6789")
 p.Format()                              // "010-2345-6789"
-p.E164()                                // "+821023456789"
+p.E164()                                // "+821023456789", nil
 
 krid.RRN.Mask("900101-1234567")         // "900101-1******"
 r, _ := krid.RRN.Parse("900101-1234567")
@@ -53,10 +53,10 @@ A correct format does not mean the number was ever issued.
 
 ```sh
 go get github.com/spro1/krid             # core: standard library only
-go get github.com/spro1/krid/playground  # validator tags (optional)
+go get github.com/spro1/krid/kridpg  # validator tags (optional)
 ```
 
-Requires Go 1.22 or later. `playground` needs Go 1.26 or later because of validator v10.30.6.
+Requires Go 1.22 or later. `kridpg` needs Go 1.26 or later because of validator v10.30.6.
 
 ## How it differs from common snippets
 
@@ -68,14 +68,14 @@ Requires Go 1.22 or later. `playground` needs Go 1.26 or later because of valida
 
 ## What masking does not cover
 
-- `json.Marshal` of a struct holding a number type prints the original, because `MarshalText` must return it for JSON to round-trip. Passing such a struct to `slog` whole does the same.
+- `json.Marshal` of a struct holding a number type prints the original, because `MarshalText` must return it for JSON to round-trip. Passing such a struct whole to slog's JSON handler does the same.
 - Printing a number held in an unexported field with `%v`, or using a non-string verb such as `%d`, makes `fmt` dump the internal bytes without calling `String()`. Resident and foreigner numbers are stored XOR-scrambled, so neither the digits nor their ASCII codes appear. This guards against accidental logging only; it is not encryption.
 
 ## Privacy
 
 Under Korea's Personal Information Protection Act, resident registration numbers may only be processed where a law allows it. Having a validator does not make collecting them lawful. This package never stores or transmits values.
 
-In tests, generate fake numbers with valid checksums using `krid/kridtest`. Do not put real numbers in test code.
+In tests, generate numbers with valid checksums using `krid/kridtest`. Its resident and foreigner numbers are born 2090–2099, so they cannot belong to a real person. Do not put real numbers in test code.
 
 ## Sources and limits
 

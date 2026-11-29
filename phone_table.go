@@ -4,18 +4,19 @@ package krid
 type PhoneKind uint8
 
 const (
-	KindUnknown        PhoneKind = iota
-	KindMobile                   // 010
-	KindLegacyMobile             // 011, 016–019
-	KindLandline                 // 02, 031–064
-	KindVoIP                     // 070
-	KindVirtual                  // 050x 안심번호 등
-	KindTollFree                 // 080
-	KindRepresentative           // 15xx, 16xx, 18xx
+	PhoneUnknown        PhoneKind = iota
+	PhoneMobile                   // 010
+	PhoneLegacyMobile             // 011, 016–019
+	PhoneLandline                 // 02, 031–064
+	PhoneVoIP                     // 070
+	PhoneVirtual                  // 050x 안심번호 등
+	PhoneTollFree                 // 080
+	PhoneRepresentative           // 15xx, 16xx, 18xx
 )
 
 var phoneKindNames = [...]string{"알 수 없음", "휴대전화", "휴대전화(구 식별번호)", "유선전화", "인터넷전화", "평생번호", "수신자 부담", "대표번호"}
 
+// String returns the Korean name of the category.
 func (k PhoneKind) String() string {
 	if int(k) < len(phoneKindNames) {
 		return phoneKindNames[k]
@@ -36,33 +37,33 @@ type phonePrefix struct {
 // (제20조④⑤), 15YY/16YY/18YY 4-digit special numbers (제11조). Record every change in CHANGELOG.md.
 // shortcut: 050 and 080 total lengths are not stated in the rule; they follow common usage.
 var phoneTable = []phonePrefix{
-	{"010", KindMobile, 11, 11, 3, true},
-	{"011", KindLegacyMobile, 10, 11, 3, false},
-	{"016", KindLegacyMobile, 10, 11, 3, false},
-	{"017", KindLegacyMobile, 10, 11, 3, false},
-	{"018", KindLegacyMobile, 10, 11, 3, false},
-	{"019", KindLegacyMobile, 10, 11, 3, false},
-	{"02", KindLandline, 9, 10, 2, true},
-	{"031", KindLandline, 10, 11, 3, true},
-	{"032", KindLandline, 10, 11, 3, true},
-	{"033", KindLandline, 10, 11, 3, true},
-	{"041", KindLandline, 10, 11, 3, true},
-	{"042", KindLandline, 10, 11, 3, true},
-	{"043", KindLandline, 10, 11, 3, true},
-	{"044", KindLandline, 10, 11, 3, true},
-	{"051", KindLandline, 10, 11, 3, true},
-	{"052", KindLandline, 10, 11, 3, true},
-	{"053", KindLandline, 10, 11, 3, true},
-	{"054", KindLandline, 10, 11, 3, true},
-	{"055", KindLandline, 10, 11, 3, true},
-	{"061", KindLandline, 10, 11, 3, true},
-	{"062", KindLandline, 10, 11, 3, true},
-	{"063", KindLandline, 10, 11, 3, true},
-	{"064", KindLandline, 10, 11, 3, true},
-	{"070", KindVoIP, 11, 11, 3, true},
-	{"050", KindVirtual, 11, 12, 4, false},
-	{"080", KindTollFree, 10, 11, 3, false},
-	{"15", KindRepresentative, 8, 8, 4, false},
-	{"16", KindRepresentative, 8, 8, 4, false},
-	{"18", KindRepresentative, 8, 8, 4, false},
+	{"010", PhoneMobile, 11, 11, 3, true},
+	{"011", PhoneLegacyMobile, 10, 11, 3, false},
+	{"016", PhoneLegacyMobile, 10, 11, 3, false},
+	{"017", PhoneLegacyMobile, 10, 11, 3, false},
+	{"018", PhoneLegacyMobile, 10, 11, 3, false},
+	{"019", PhoneLegacyMobile, 10, 11, 3, false},
+	{"02", PhoneLandline, 9, 10, 2, true},
+	{"031", PhoneLandline, 10, 11, 3, true},
+	{"032", PhoneLandline, 10, 11, 3, true},
+	{"033", PhoneLandline, 10, 11, 3, true},
+	{"041", PhoneLandline, 10, 11, 3, true},
+	{"042", PhoneLandline, 10, 11, 3, true},
+	{"043", PhoneLandline, 10, 11, 3, true},
+	{"044", PhoneLandline, 10, 11, 3, true},
+	{"051", PhoneLandline, 10, 11, 3, true},
+	{"052", PhoneLandline, 10, 11, 3, true},
+	{"053", PhoneLandline, 10, 11, 3, true},
+	{"054", PhoneLandline, 10, 11, 3, true},
+	{"055", PhoneLandline, 10, 11, 3, true},
+	{"061", PhoneLandline, 10, 11, 3, true},
+	{"062", PhoneLandline, 10, 11, 3, true},
+	{"063", PhoneLandline, 10, 11, 3, true},
+	{"064", PhoneLandline, 10, 11, 3, true},
+	{"070", PhoneVoIP, 11, 11, 3, true},
+	{"050", PhoneVirtual, 11, 12, 4, false},
+	{"080", PhoneTollFree, 10, 11, 3, false},
+	{"15", PhoneRepresentative, 8, 8, 4, false},
+	{"16", PhoneRepresentative, 8, 8, 4, false},
+	{"18", PhoneRepresentative, 8, 8, 4, false},
 }

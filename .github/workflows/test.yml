@@ -5,7 +5,10 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        dir: [., playground]
+        include:
+          - { dir: ., go: "1.22" } # declared minimum
+          - { dir: ., go: stable }
+          - { dir: kridpg, go: stable }
     defaults:
       run:
         working-directory: ${{ matrix.dir }}
@@ -13,8 +16,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version: stable
+          go-version: ${{ matrix.go }}
       - run: go vet ./...
       - run: go test -race -cover ./...
-      - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
-      - run: test -z "$(gofmt -l .)"
+      - if: matrix.go == 'stable'
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+      - if: matrix.go == 'stable'
+        run: test -z "$(gofmt -l .)"

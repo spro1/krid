@@ -8,7 +8,7 @@ How krid is put together and why. For usage see the [README](../README.md); for 
 
 | Principle | Where it shows in the code |
 |---|---|
-| The core uses only the standard library | No `require` in `go.mod`. External dependencies live only in the `playground` submodule |
+| The core uses only the standard library | No `require` in `go.mod`. External dependencies live only in the `kridpg` submodule |
 | No network | Format checks only. Whether a number exists is never checked |
 | When unsure, be lenient | Resident and foreigner checksums are off by default (only with `Strict()`) |
 | Do not leak by accident | Resident and foreigner numbers are masked on every output path, and stored scrambled |
@@ -24,7 +24,7 @@ flowchart LR
         checksum["internal/checksum<br/>4 check-digit functions"]
         kridtest["kridtest<br/>fake number generator"]
     end
-    subgraph pg["module github.com/spro1/krid/playground"]
+    subgraph pg["module github.com/spro1/krid/kridpg"]
         kridpg["kridpg<br/>validator tags, Korean messages"]
     end
     validator["go-playground/validator/v10"]
@@ -35,7 +35,7 @@ flowchart LR
 ```
 
 - `krid` and `kridtest` share `internal/checksum`, so the generator and the validator use the same formulas and cannot drift apart. Being `internal`, it cannot be imported from outside.
-- `playground` is a separate module so that users of the core do not download validator and its dependencies (`golang.org/x/crypto` and others).
+- `kridpg` is a separate module so that users of the core do not download validator and its dependencies (`golang.org/x/crypto` and others).
 
 ## 3. File map
 
@@ -51,7 +51,7 @@ flowchart LR
 | `zip.go` | Postal code: `ZipRule`, `ZipCode` |
 | `internal/checksum/checksum.go` | BRN, CRN, RRN, FRN check digits |
 | `kridtest/kridtest.go` | Fake numbers with valid checksums |
-| `playground/register.go`, `translate.go` | Registers the 9 tags, Korean messages |
+| `kridpg/register.go`, `translate.go` | Registers the 9 tags, Korean messages |
 
 ## 4. Core types
 
@@ -164,7 +164,7 @@ Every `Mask` is built on one function, `maskDigits(s, from, keepTail)`. It walks
 Three design rules:
 
 1. **Fixed positions counted from the front.** An input with extra digits gets more of them hidden. Hiding "the last n digits" instead shifts the window on long input and exposes digits meant to be hidden.
-2. **Every Unicode digit is masked.** This is wider than what `normalize` accepts (ASCII, full-width), so even input that would be rejected never keeps digits in its mask.
+2. **Every Unicode number character is masked** (`unicode.IsNumber`: digits of any script, superscripts, circled numbers). This is wider than what `normalize` accepts (ASCII, full-width), so even input that would be rejected never keeps digits in its mask.
 3. **Masks of the same number never combine into the original.** That is why representative numbers use the same rule as unparsable input (keep the last 4).
 
 `FuzzMask` checks these properties on random input.
@@ -217,7 +217,7 @@ Functions in `internal/checksum` take ASCII digit bytes and return the expected 
 | Allocations | `prop_test.go` | Zero allocations in `Valid` for every kind |
 | Leaks | `leak_test.go` | No original digits on any output path of the sensitive types |
 | Fuzzing | `fuzz_test.go` | `Parse` never panics; a parsed phone number re-parses to itself. `Mask` keeps at most a bounded number of digits |
-| Integration | `playground/register_test.go` | Pass and fail per tag, non-string fields, Korean messages |
+| Integration | `kridpg/register_test.go` | Pass and fail per tag, non-string fields, Korean messages |
 
 Every resident and foreigner number in the tests is made up. The ones with valid checksums are born in 2090 (7th digit 3 and 7), so they cannot exist.
 
@@ -230,5 +230,5 @@ CI (`.github/workflows/test.yml`) runs `go vet`, `go test -race -cover`, `govuln
 3. `Valid` is one line calling `Parse`; `UnmarshalText` is one line calling `unmarshalText`.
 4. For sensitive data, give it masked `String`, `GoString` and `LogValue` and scrambled storage, like `idNo`.
 5. Put any checksum in `internal/checksum` with a test comparing it against its source implementation.
-6. Add vectors to `krid_test.go`, a line each to `TestValidAllocs` and `FuzzParse`, and the tag and message to `playground`.
+6. Add vectors to `krid_test.go`, a line each to `TestValidAllocs` and `FuzzParse`, and the tag and message to `kridpg`.
 7. Update the support and source tables in both READMEs, and CHANGELOG.

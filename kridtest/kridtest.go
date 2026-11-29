@@ -1,6 +1,8 @@
-// Package kridtest generates valid-looking fake numbers for test fixtures.
-// Generated numbers pass krid validation (including Strict) but have nothing to do
-// with whether such a number was ever issued. Do not use real numbers in tests.
+// Package kridtest generates fake numbers for test fixtures. They pass krid
+// validation (including Strict). Resident and foreigner numbers are dated in the
+// future (born 2090–2099) so they cannot belong to a real person. Business and
+// corporate numbers are random and may coincide with real registrations, which
+// are public. Do not use real numbers in tests.
 package kridtest
 
 import (
@@ -34,25 +36,21 @@ func CRN(r *rand.Rand) string {
 	return string(b[:])
 }
 
-func id(r *rand.Rand, codes1900, codes2000 string, sum func([]byte) byte) string {
-	y := 1950 + r.IntN(70)
+// id builds a number born 2090–2099; codes holds the two 2000s 7th-digit values.
+func id(r *rand.Rand, codes string, sum func([]byte) byte) string {
 	var b [13]byte
-	copy(b[:6], fmt.Sprintf("%02d%02d%02d", y%100, 1+r.IntN(12), 1+r.IntN(28)))
-	codes := codes1900
-	if y >= 2000 {
-		codes = codes2000
-	}
+	copy(b[:6], fmt.Sprintf("9%d%02d%02d", r.IntN(10), 1+r.IntN(12), 1+r.IntN(28)))
 	b[6] = codes[r.IntN(2)]
 	fill(r, b[7:12])
 	b[12] = sum(b[:12])
 	return string(b[:])
 }
 
-// RRN returns a 13-digit 주민등록번호 born 1950–2019 that passes RRN.Strict().
-func RRN(r *rand.Rand) string { return id(r, "12", "34", checksum.RRN) }
+// RRN returns a 13-digit 주민등록번호 born 2090–2099 that passes RRN.Strict().
+func RRN(r *rand.Rand) string { return id(r, "34", checksum.RRN) }
 
-// FRN returns a 13-digit 외국인등록번호 born 1950–2019 that passes FRN.Strict().
-func FRN(r *rand.Rand) string { return id(r, "56", "78", checksum.FRN) }
+// FRN returns a 13-digit 외국인등록번호 born 2090–2099 that passes FRN.Strict().
+func FRN(r *rand.Rand) string { return id(r, "78", checksum.FRN) }
 
 // Mobile returns an 11-digit 010-ABYY-YYYY number with A in 2–9.
 func Mobile(r *rand.Rand) string {

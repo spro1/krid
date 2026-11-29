@@ -17,8 +17,10 @@ type RRNRule struct{ strict bool }
 type FRNRule struct{ strict bool }
 
 var (
-	RRN RRNRule // 주민등록번호
-	FRN FRNRule // 외국인등록번호
+	// RRN validates 주민등록번호 (resident registration number) without the checksum.
+	RRN RRNRule
+	// FRN validates 외국인등록번호 (foreigner registration number) without the checksum.
+	FRN FRNRule
 )
 
 // Strict also checks the legacy checksum. Only for numbers issued before October 2020.
@@ -27,17 +29,25 @@ func (RRNRule) Strict() RRNRule { return RRNRule{strict: true} }
 // Strict also checks the legacy checksum. Only for numbers issued before October 2020.
 func (FRNRule) Strict() FRNRule { return FRNRule{strict: true} }
 
+// Parse normalizes s and validates it. Hyphens, spaces, tabs, dots and full-width
+// digits are accepted. Errors, in order of precedence: ErrChars, ErrLength,
+// ErrPrefix (7th digit not 1–4, 9 or 0), ErrDate, ErrChecksum (Strict only).
 func (r RRNRule) Parse(s string) (ResidentNo, error) {
 	id, err := parseID(s, false, r.strict)
-	return ResidentNo{id}, err
+	return ResidentNo{idNo: id}, err
 }
 
+// Parse normalizes s and validates it like RRNRule.Parse, except that the 7th
+// digit must be 5–8.
 func (r FRNRule) Parse(s string) (ForeignNo, error) {
 	id, err := parseID(s, true, r.strict)
-	return ForeignNo{id}, err
+	return ForeignNo{idNo: id}, err
 }
 
+// Valid reports whether Parse succeeds. It does not allocate.
 func (r RRNRule) Valid(s string) bool { _, err := r.Parse(s); return err == nil }
+
+// Valid reports whether Parse succeeds. It does not allocate.
 func (r FRNRule) Valid(s string) bool { _, err := r.Parse(s); return err == nil }
 
 // Mask keeps the birth date and 7th digit: "900101-1******".
@@ -46,19 +56,32 @@ func (RRNRule) Mask(s string) string { return maskDigits(s, 7, 0) }
 // Mask keeps the birth date and 7th digit: "900101-5******".
 func (FRNRule) Mask(s string) string { return maskDigits(s, 7, 0) }
 
-// ResidentNo is a validated 주민등록번호. String, %v, %s, %q, %#v and slog all
-// print the masked value; call Reveal or Format for the original.
-type ResidentNo struct{ idNo }
-
-// ForeignNo is a validated 외국인등록번호. Printing masks it like ResidentNo.
-type ForeignNo struct{ idNo }
-
-func (n *ResidentNo) UnmarshalText(b []byte) error {
-	return unmarshalText(n, b, RRN.Parse)
+// ResidentNo is a validated 주민등록번호. String, %v, %s, %q, %#v and slog
+// attributes print the masked value; call Reveal or Format for the original.
+//
+// MarshalText returns the original so JSON round-trips. Anything that encodes
+// through it therefore prints the original: json.Marshal or xml.Marshal of a
+// containing struct or slice, slog's JSON handler given such a struct, and
+// third-party JSON loggers.
+type ResidentNo struct {
+	_ [0]*ResidentNo // blocks conversion from ForeignNo
+	idNo
 }
 
+// ForeignNo is a validated 외국인등록번호. Printing and encoding behave like ResidentNo.
+type ForeignNo struct {
+	_ [0]*ForeignNo // blocks conversion from ResidentNo
+	idNo
+}
+
+// UnmarshalText parses b with RRN. Empty input gives the zero value.
+func (n *ResidentNo) UnmarshalText(b []byte) error {
+	return unmarshalText(n, b, RRNRule{}.Parse)
+}
+
+// UnmarshalText parses b with FRN. Empty input gives the zero value.
 func (n *ForeignNo) UnmarshalText(b []byte) error {
-	return unmarshalText(n, b, FRN.Parse)
+	return unmarshalText(n, b, FRNRule{}.Parse)
 }
 
 // idNo stores its digits scrambled so a reflective dump (fmt of an unexported
@@ -101,6 +124,7 @@ func (n idNo) Format() string { return n.d().join(6) }
 // Reveal returns the original digits.
 func (n idNo) Reveal() string { return n.d().str() }
 
+// IsZero reports whether the value is the empty zero value.
 func (n idNo) IsZero() bool { return n.x.n == 0 }
 
 // MarshalText returns the original digits so JSON round-trips.

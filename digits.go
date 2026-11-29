@@ -109,12 +109,13 @@ func parseFixed(s string, n int) (digits, error) {
 
 // maskDigits replaces digits of s with '*' from the from-th digit (negative counts
 // from the end) up to, but not including, the last keepTail digits. Any Unicode
-// digit counts, wider than normalize accepts, so nothing digit-like slips through.
+// number (digits, superscripts, circled numbers…) counts, wider than normalize
+// accepts, so nothing digit-like slips through.
 // Other bytes are kept as they were. It never validates and never panics.
 func maskDigits(s string, from, keepTail int) string {
 	n := 0
 	for _, r := range s {
-		if unicode.IsDigit(r) {
+		if unicode.IsNumber(r) {
 			n++
 		}
 	}
@@ -128,12 +129,12 @@ func maskDigits(s string, from, keepTail int) string {
 	i := 0
 	for len(s) > 0 {
 		r, size := utf8.DecodeRuneInString(s)
-		if unicode.IsDigit(r) && i >= from && i < to {
+		if unicode.IsNumber(r) && i >= from && i < to {
 			b.WriteByte('*')
 		} else {
 			b.WriteString(s[:size])
 		}
-		if unicode.IsDigit(r) {
+		if unicode.IsNumber(r) {
 			i++
 		}
 		s = s[size:]

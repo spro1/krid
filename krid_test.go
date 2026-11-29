@@ -58,6 +58,7 @@ func TestBRN(t *testing.T) {
 		"120-81-47521-99":  "120-81-*****-**", // extra digits are hidden, not shifted into view
 		"900101-1234567":   "90010*-*******",
 		"١٢٠-٨١-٤٧٥٢١":     "١٢٠-٨١-*****", // non-ASCII digits are masked too
+		"120-81-①②③④⑤":     "120-81-*****", // and other Unicode numbers
 		"12\xff0-81-47521": "12\xff0-81-*****",
 	} {
 		if got := krid.BRN.Mask(in); got != want {
@@ -171,20 +172,20 @@ func TestPhone(t *testing.T) {
 		in, norm, format string
 		kind             krid.PhoneKind
 	}{
-		{"010-2345-6789", "01023456789", "010-2345-6789", krid.KindMobile},
-		{"010 2345 6789", "01023456789", "010-2345-6789", krid.KindMobile},
-		{"+82 10-2345-6789", "01023456789", "010-2345-6789", krid.KindMobile},
-		{"+82 (0)10 2345 6789", "01023456789", "010-2345-6789", krid.KindMobile},
-		{"821023456789", "01023456789", "010-2345-6789", krid.KindMobile},
-		{"02-312-4567", "023124567", "02-312-4567", krid.KindLandline},
-		{"(02) 3123-5678", "0231235678", "02-3123-5678", krid.KindLandline},
-		{"031-723-4567", "0317234567", "031-723-4567", krid.KindLandline},
-		{"064-7123-5678", "06471235678", "064-7123-5678", krid.KindLandline},
-		{"070-2345-6789", "07023456789", "070-2345-6789", krid.KindVoIP},
-		{"0505-123-4567", "05051234567", "0505-123-4567", krid.KindVirtual},
-		{"0505-1234-5678", "050512345678", "0505-1234-5678", krid.KindVirtual},
-		{"080-123-4567", "0801234567", "080-123-4567", krid.KindTollFree},
-		{"1588-1234", "15881234", "1588-1234", krid.KindRepresentative},
+		{"010-2345-6789", "01023456789", "010-2345-6789", krid.PhoneMobile},
+		{"010 2345 6789", "01023456789", "010-2345-6789", krid.PhoneMobile},
+		{"+82 10-2345-6789", "01023456789", "010-2345-6789", krid.PhoneMobile},
+		{"+82 (0)10 2345 6789", "01023456789", "010-2345-6789", krid.PhoneMobile},
+		{"821023456789", "01023456789", "010-2345-6789", krid.PhoneMobile},
+		{"02-312-4567", "023124567", "02-312-4567", krid.PhoneLandline},
+		{"(02) 3123-5678", "0231235678", "02-3123-5678", krid.PhoneLandline},
+		{"031-723-4567", "0317234567", "031-723-4567", krid.PhoneLandline},
+		{"064-7123-5678", "06471235678", "064-7123-5678", krid.PhoneLandline},
+		{"070-2345-6789", "07023456789", "070-2345-6789", krid.PhoneVoIP},
+		{"0505-123-4567", "05051234567", "0505-123-4567", krid.PhoneVirtual},
+		{"0505-1234-5678", "050512345678", "0505-1234-5678", krid.PhoneVirtual},
+		{"080-123-4567", "0801234567", "080-123-4567", krid.PhoneTollFree},
+		{"1588-1234", "15881234", "1588-1234", krid.PhoneRepresentative},
 	}
 	for _, c := range cases {
 		p, err := krid.Phone.Parse(c.in)
@@ -238,7 +239,7 @@ func TestPhone(t *testing.T) {
 	if _, err := z.E164(); err == nil {
 		t.Error("zero E164")
 	}
-	if krid.KindVoIP.String() != "인터넷전화" || krid.PhoneKind(99).String() != "알 수 없음" {
+	if krid.PhoneVoIP.String() != "인터넷전화" || krid.PhoneKind(99).String() != "알 수 없음" {
 		t.Error("PhoneKind.String")
 	}
 

@@ -6,7 +6,7 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/spro1/krid.svg)](https://pkg.go.dev/github.com/spro1/krid)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-한국 식별번호와 연락처 형식을 검증, 정규화, 마스킹하는 Go 패키지입니다. 본체는 표준 라이브러리만 쓰고 네트워크를 쓰지 않습니다. go-playground/validator 태그는 하위 모듈 `krid/playground`로 제공합니다.
+한국 식별번호와 연락처 형식을 검증, 정규화, 마스킹하는 Go 패키지입니다. 본체는 표준 라이브러리만 쓰고 네트워크를 쓰지 않습니다. go-playground/validator 태그는 하위 모듈 `krid/kridpg`로 제공합니다.
 
 ```go
 import "github.com/spro1/krid"
@@ -17,7 +17,7 @@ n.Format()                              // "120-81-47521"
 
 p, _ := krid.Mobile.Parse("+82 10 2345 6789")
 p.Format()                              // "010-2345-6789"
-p.E164()                                // "+821023456789"
+p.E164()                                // "+821023456789", nil
 
 krid.RRN.Mask("900101-1234567")         // "900101-1******"
 r, _ := krid.RRN.Parse("900101-1234567")
@@ -53,10 +53,10 @@ type Merchant struct {
 
 ```sh
 go get github.com/spro1/krid             # 본체: 표준 라이브러리만
-go get github.com/spro1/krid/playground  # validator 태그 (선택)
+go get github.com/spro1/krid/kridpg  # validator 태그 (선택)
 ```
 
-Go 1.22 이상이 필요합니다. `playground`는 validator v10.30.6을 따라 Go 1.26 이상입니다.
+Go 1.22 이상이 필요합니다. `kridpg`는 validator v10.30.6을 따라 Go 1.26 이상입니다.
 
 ## 흔한 구현과 다른 점
 
@@ -68,14 +68,14 @@ Go 1.22 이상이 필요합니다. `playground`는 validator v10.30.6을 따라 
 
 ## 마스킹이 막지 못하는 경로
 
-- 번호 타입을 필드로 가진 구조체를 `json.Marshal`하면 원문이 나옵니다. JSON 왕복을 위해 `MarshalText`가 원문을 내기 때문입니다. `slog`에 그런 구조체를 통째로 넘겨도 같습니다.
+- 번호 타입을 필드로 가진 구조체를 `json.Marshal`하면 원문이 나옵니다. JSON 왕복을 위해 `MarshalText`가 원문을 내기 때문입니다. `slog`의 JSON 핸들러에 그런 구조체를 통째로 넘겨도 같습니다.
 - 소문자(비공개) 필드에 담긴 번호를 `%v`로 찍거나 `%d`처럼 문자열용이 아닌 서식 동사를 쓰면 `fmt`가 `String()`을 거치지 않고 내부 바이트를 찍습니다. 주민·외국인등록번호는 내부에 뒤섞은(XOR) 값으로 저장해 숫자도 ASCII 코드도 보이지 않게 했습니다. 실수로 로그에 남는 것을 막는 장치일 뿐 암호화는 아닙니다.
 
 ## 개인정보
 
 주민등록번호는 개인정보 보호법상 법령에 근거가 있을 때만 처리할 수 있습니다. 이 검증기가 있다는 것이 수집해도 된다는 뜻은 아닙니다. 이 패키지는 값을 저장하거나 전송하지 않습니다.
 
-테스트에는 `krid/kridtest`로 체크섬만 맞는 가짜 번호를 만들어 쓰세요. 실제 번호를 테스트 코드에 넣지 마세요.
+테스트에는 `krid/kridtest`로 체크섬이 맞는 번호를 만들어 쓰세요. 주민·외국인번호는 2090–2099년생이라 실존할 수 없습니다. 실제 번호를 테스트 코드에 넣지 마세요.
 
 ## 출처와 한계
 

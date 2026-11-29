@@ -7,7 +7,7 @@ import (
 	"github.com/go-playground/locales/ko"
 	ut "github.com/go-playground/universal-translator"
 	"github.com/go-playground/validator/v10"
-	"github.com/spro1/krid/playground"
+	"github.com/spro1/krid/kridpg"
 )
 
 func newV(t *testing.T) (*validator.Validate, ut.Translator) {

@@ -31,15 +31,15 @@ krid/                      module github.com/spro1/krid   (go 1.22, 표준 라�
   zip.go
   internal/checksum/       체크섬 계산 4종. krid와 kridtest가 같이 씀
   kridtest/                유효한 가짜 번호 생성기
-  playground/              module github.com/spro1/krid/playground  (package kridpg)
+  kridpg/                  module github.com/spro1/krid/kridpg
     go.mod                 require: krid, go-playground/validator/v10
     register.go            태그 등록
     translate.go           한국어 메시지
 ```
 
-- Go 1.22가 하한입니다. `log/slog`와 `kridtest`의 `math/rand/v2` 때문입니다. `playground`는 validator v10.30.6이 요구해 go 1.26입니다.
+- Go 1.22가 하한입니다. `log/slog`와 `kridtest`의 `math/rand/v2` 때문입니다. `kridpg`는 validator v10.30.6이 요구해 go 1.26입니다.
 - 대역표는 "데이터 파일로 분리"(11절)를 Go 테이블 리터럴 파일 하나(`phone_table.go`)로 구현합니다. `embed`와 파서를 따로 두지 않습니다. 변경 이력은 CHANGELOG에 적습니다.
-- 하위 모듈은 `playground/v0.1.0` 형식으로 따로 태그합니다. `go.work`는 공개 전인 krid를 원격에서 받으려다 실패해서 쓰지 않습니다. 대신 `playground/go.mod`에 `replace github.com/spro1/krid => ../`를 두고, krid v0.1.0 공개 후 태그 전에 지웁니다.
+- 하위 모듈은 `kridpg/v0.1.0` 형식으로 따로 태그합니다. `go.work`는 공개 전인 krid를 원격에서 받으려다 실패해서 쓰지 않습니다. 대신 `kridpg/go.mod`에 `replace github.com/spro1/krid => ../`를 두고, krid v0.1.0 공개 후 태그 전에 지웁니다.
 
 ## 3. 핵심 타입
 
@@ -54,9 +54,9 @@ type digits struct {
 
 type BizNo      struct{ d digits }
 type CorpNo     struct{ d digits }
-type ResidentNo struct{ d digits }
-type ForeignNo  struct{ d digits }
-type PhoneNo    struct{ d digits; kind PhoneKind }
+type ResidentNo struct{ idNo }  // idNo{ x digits }: XOR로 뒤섞어 저장 (3.4)
+type ForeignNo  struct{ idNo }
+type PhoneNo    struct{ d digits; kind PhoneKind; split uint8 }
 type ZipCode    struct{ d digits }
 ```
 
@@ -138,7 +138,7 @@ func normalize(s string, max int, extra string) (digits, error)
 
 - 룬 단위로 한 번 순회합니다.
 - `0`~`9`는 그대로, 전각 `０`~`９`(U+FF10~FF19)는 반각으로 바꿔 담습니다.
-- `-`, 공백, `.`은 건너뜁니다. `extra`에 든 문자도 건너뜁니다. 전화번호만 `"()+"`를 넘깁니다.
+- `-`, 공백, 탭, `.`은 건너뜁니다. `extra`에 든 문자도 건너뜁니다. 전화번호만 `"()"`를 넘기고, 맨 앞 `+` 하나는 normalize 전에 뗍니다.
 - 그 외 문자는 `ErrChars`.
 
 전화번호는 기준 문서 5.5절의 "숫자만 남긴다"를 따르되, 영문자 같은 엉뚱한 문자는 다른 종류와 똑같이 `ErrChars`로 거부합니다. `+`는 맨 앞에서만 허용합니다.
@@ -159,7 +159,7 @@ func normalize(s string, max int, extra string) (digits, error)
 
 ```go
 // s의 형식(하이픈, 공백)은 두고, 숫자 중 from번째(음수면 끝에서)부터 마지막 keepTail개 앞까지를 '*'로 바꾼다.
-// 숫자 판정은 unicode.IsDigit: normalize가 받는 것보다 넓게 잡아 어떤 숫자도 새지 않게 한다.
+// 숫자 판정은 unicode.IsNumber: normalize가 받는 것보다 넓게 잡아 어떤 숫자도 새지 않게 한다.
 func maskDigits(s string, from, keepTail int) string
 ```
 
@@ -181,10 +181,10 @@ func maskDigits(s string, from, keepTail int) string
 
 | 종류 | 계산 | 확신 정도 |
 |---|---|---|
-| BRN | 앞 9자리 × `1 3 7 1 3 7 1 3 5`의 합 + `(9번째 자리 × 5) / 10`. 검증 숫자 = `(10 - 합 % 10) % 10` | 공개된 번호 3건으로 손 계산 확인 |
-| CRN | 앞 12자리 × `1 2` 반복의 합. 검증 숫자 = `(10 - 합 % 10) % 10` | 공개된 번호 1건으로 손 계산 확인 |
-| RRN | 앞 12자리 × `2 3 4 5 6 7 8 9 2 3 4 5`의 합. 검증 숫자 = `(11 - 합 % 11) % 10` | 널리 알려진 공식 |
-| FRN | RRN과 같은 합. 검증 숫자 = `((11 - 합 % 11) % 10 + 2) % 10` | 확인 |
+| BRN | 앞 9자리 × `1 3 7 1 3 7 1 3 5`의 합 + `(9번째 자리 × 5) / 10`. 검증 숫자 = `(10 - 합 % 10) % 10` | 전자정부 구현과 일치 (무작위 10만 건) |
+| CRN | 앞 12자리 × `1 2` 반복의 합. 검증 숫자 = `(10 - 합 % 10) % 10` | 전자정부 구현과 일치 (무작위 10만 건) |
+| RRN | 앞 12자리 × `2 3 4 5 6 7 8 9 2 3 4 5`의 합. 검증 숫자 = `(11 - 합 % 11) % 10` | 전자정부 구현과 일치 (무작위 10만 건) |
+| FRN | RRN과 같은 합. 검증 숫자 = `((11 - 합 % 11) % 10 + 2) % 10` | 전자정부 구현과 일치 (무작위 10만 건) |
 
 네 공식 모두 전자정부 `EgovNumberCheckUtil`의 로직을 Go로 옮긴 `internal/checksum/egov_test.go`와 종류마다 무작위 입력 10만 건으로 비교해 일치합니다. 전자정부는 외국인등록번호의 세기를 생년 첫 자리로 정하지만, krid는 주민번호처럼 7번째 자리로 정합니다.
 
@@ -208,7 +208,7 @@ func maskDigits(s string, from, keepTail int) string
 
 판정 순서:
 
-1. `normalize(s, 15, "()+")`.
+1. 앞 공백·탭을 지우고 맨 앞 `+` 하나를 뗀 뒤 `normalize(s, 14, "()")`.
 2. 숫자가 `82`로 시작하면 떼어냅니다. 남은 숫자가 `0`으로 시작하지 않으면 `0`을 붙입니다(`+82 10…`과 `+82 010…` 둘 다 받음). 국내 번호는 `0`이나 `1`로 시작하므로 `82` 접두와 헷갈리지 않습니다. 배열 뒤에 남은 바이트는 지워 `==` 비교가 맞게 합니다.
 3. 숫자가 0개이거나 12자리를 넘으면 `ErrLength`.
 4. 입력이 `+`로 시작했는데 `82`가 아니면 `ErrPrefix`.
@@ -227,14 +227,14 @@ var phoneTable = []struct {
     split    uint8 // Format의 첫 묶음 자릿수
     exch     bool  // 국번 첫 자리 2–9 확인
 }{
-    {"010", KindMobile, 11, 11, 3, true},
-    {"011", KindLegacyMobile, 10, 11, 3, false}, // 016, 017, 018, 019 같음
-    {"02", KindLandline, 9, 10, 2, true},
-    {"031", KindLandline, 10, 11, 3, true},      // 032, 033, 041~044, 051~055, 061~064 같음
-    {"070", KindVoIP, 11, 11, 3, true},
-    {"050", KindVirtual, 11, 12, 4, false},
-    {"080", KindTollFree, 10, 11, 3, false},
-    {"15", KindRepresentative, 8, 8, 4, false},  // 16, 18 같음
+    {"010", PhoneMobile, 11, 11, 3, true},
+    {"011", PhoneLegacyMobile, 10, 11, 3, false}, // 016, 017, 018, 019 같음
+    {"02", PhoneLandline, 9, 10, 2, true},
+    {"031", PhoneLandline, 10, 11, 3, true},      // 032, 033, 041~044, 051~055, 061~064 같음
+    {"070", PhoneVoIP, 11, 11, 3, true},
+    {"050", PhoneVirtual, 11, 12, 4, false},
+    {"080", PhoneTollFree, 10, 11, 3, false},
+    {"15", PhoneRepresentative, 8, 8, 4, false},  // 16, 18 같음
 }
 ```
 
@@ -250,7 +250,7 @@ var phoneTable = []struct {
 
 숫자 5자리면 통과, 6자리면 `ErrLegacyZip`, 나머지는 `ErrLength`. `Format()`은 `String()`과 같습니다.
 
-## 6. validator 연동 (`playground`)
+## 6. validator 연동 (`kridpg`)
 
 ```go
 package kridpg
@@ -292,12 +292,13 @@ func Mobile(r *rand.Rand) string // 010 + 8자리
 
 | 파일 | 내용 |
 |---|---|
-| `*_test.go` (종류별) | 유효·무효 벡터 테이블. 행마다 어떤 규칙을 시험하는지와 기대 오류 |
-| `prop_test.go` (`package krid_test`) | `kridtest` 번호는 항상 `Valid`. 체크섬 종류는 한 자리를 바꾸면 항상 무효 |
+| `krid_test.go` | 유효·무효 벡터 테이블. 행마다 어떤 규칙을 시험하는지와 기대 오류 |
+| `prop_test.go` (`package krid_test`) | `kridtest` 번호는 항상 `Valid`. 체크섬 종류는 한 자리를 바꾸면 무효. 알고리즘이 못 잡는 경우는 제외(CRN ±5, RRN·FRN 제외) |
 | `fuzz_test.go` | `FuzzParse`, `FuzzMask`: 어떤 입력에도 패닉하지 않음. `Mask` 결과에 가려야 할 위치의 숫자가 남지 않음 |
-| `alloc_test.go` | `testing.AllocsPerRun`으로 종류마다 `Valid`의 할당이 0 |
+| `prop_test.go` (`TestValidAllocs`) | `testing.AllocsPerRun`으로 종류마다 `Valid`의 할당이 0 |
+| `internal/checksum/egov_test.go` | 전자정부 로직을 Go로 옮겨 종류마다 무작위 입력 10만 건으로 체크섬 비교 |
 | `leak_test.go` | 민감 타입을 `%v`, `%s`, `%q`, `%#v`, `slog` 텍스트·JSON 핸들러로 찍은 결과에 원문 뒷자리가 없음 |
-| `playground/register_test.go` | 태그별 통과·실패 한 건씩, 비문자열 필드, 한국어 메시지 |
+| `kridpg/register_test.go` | 태그별 통과·실패 한 건씩, 비문자열 필드, 한국어 메시지 |
 
 손으로 계산해 둔 시작 벡터:
 
@@ -307,16 +308,16 @@ func Mobile(r *rand.Rand) string // 010 + 8자리
 | BRN | `120-81-47520` | `ErrChecksum` |
 | CRN | `130111-0006246` (공개된 법인 번호) | 유효 |
 | RRN | `900101-1234567` | 기본 유효, Strict는 `ErrChecksum` |
-| RRN | `900101-1234568` | Strict 유효 |
+| RRN | `900101-3234563` | Strict 유효 (2090년생이라 실존할 수 없음) |
 | RRN | `900230-1234567` | `ErrDate` |
 | RRN | `900101-5234567` | `ErrPrefix` (외국인 자리) |
-| FRN | `900101-5234561` | Strict 유효. 5절의 공식이 맞을 때만 |
+| FRN | `900101-7234566` | Strict 유효 (2090년생이라 실존할 수 없음) |
 
 주민·외국인 벡터는 만들어 낸 번호입니다. 사업자·법인 벡터는 공시된 번호라 저장소에 넣어도 됩니다.
 
-전자정부 구현과의 10만 건 교차 검증(9절)은 Java 실행 환경이 필요한 일회성 작업이라 v0.1 코드에 넣지 않습니다. 대신 FRN 공식은 전자정부 소스의 해당 메서드를 눈으로 대조하고, 그 소스에서 계산한 벡터 몇 건을 테이블에 추가합니다.
+교차 검증은 `internal/checksum/egov_test.go`에 있습니다. 전자정부 로직을 Go로 옮겨 종류마다 무작위 입력 10만 건으로 비교하며, 회귀 테스트로 남깁니다.
 
-CI는 GitHub Actions 한 파일로 두 모듈에서 `go vet ./...`과 `go test -race -cover ./...`을 돌립니다. 퍼징은 CI에서 시드 코퍼스만 실행합니다.
+CI는 GitHub Actions 한 파일로 두 모듈에서 `go vet ./...`, `go test -race -cover ./...`, `govulncheck`, `gofmt` 검사를 돌립니다. 퍼징은 CI에서 시드 코퍼스만 실행합니다.
 
 ## 9. 구현 순서
 
@@ -328,14 +329,14 @@ CI는 GitHub Actions 한 파일로 두 모듈에서 `go vet ./...`과 `go test -
 | 3 | `rrn.go` (주민 + 외국인) | 날짜·7번째 자리·Strict 벡터 통과, `leak_test.go` 통과 |
 | 4 | `phone.go`, `phone_table.go`, `zip.go` | 대역표의 행마다 최소·최대 자릿수 벡터 통과 |
 | 5 | `kridtest`, 속성 테스트, 할당 테스트 | 커버리지 95% 이상 |
-| 6 | `playground` 모듈 | 태그 9개 등록, 한국어 메시지 |
+| 6 | `kridpg` 모듈 | 태그 9개 등록, 한국어 메시지 |
 | 7 | README (흔한 구현의 버그 사례, 3.4절의 한계, 개인정보 고지), CI, `v0.1.0` 태그 | - |
 
 1~4가 첫째 날, 5~7이 둘째 날 분량입니다.
 
 ## 10. 코드 전에 확인할 것
 
-> 2026-11-29 구현 후 확인 결과: FRN 공식은 전자정부 소스와 일치(10만 건 비교). 주민번호 개편은 2020년 10월 시행, 신규·변경 번호 대상으로 확인(외국인 적용 여부는 미확인). 사업자 구분 코드표와 전화 대역표는 공식 원문을 찾지 못해 미확인. 경쟁 재검색에서 Go로 한곳에 모은 패키지는 여전히 없음(`beautiful-store/validate-registration-number`는 주민·외국인만). 사업자등록번호에 python-stdnum의 구성 범위 확인을 추가함. 자세한 것은 README의 "출처와 한계".
+> 2026-11-29 구현 후 확인 결과: FRN 공식은 전자정부 소스와 일치(10만 건 비교). 주민번호 개편은 2020년 10월 시행, 신규·변경 번호 대상으로 확인(외국인 적용 여부는 미확인). 전화 대역표는 「전기통신번호관리세칙」(고시 제2021-93호)과 대조함(050·080 전체 자릿수 제외). 사업자 구분 코드표는 미확인. 경쟁 재검색에서 Go로 한곳에 모은 패키지는 여전히 없음(`beautiful-store/validate-registration-number`는 주민·외국인만). 사업자등록번호에 python-stdnum의 구성 범위 확인을 추가함. 자세한 것은 README의 "출처와 한계".
 
 기준 문서가 "출처 확인 후"로 미뤄 둔 항목 중 v0.1을 막는 것만 추렸습니다. 아래는 이 설계에서도 확인하지 못했습니다.
 
@@ -361,7 +362,8 @@ CI는 GitHub Actions 한 파일로 두 모듈에서 `go vet ./...`과 `go test -
 | 사업자·법인 마스크 | 뒤 n자리 | 앞 n자리만 남김 | 긴 입력에서 숨긴 자리가 드러남 |
 | 대표번호 마스크 | 뒤 4자리 가림 | 뒤 4자리만 남김 | 규칙별 마스크를 합치면 번호 전체가 드러남 |
 | 주민·외국인 저장값 | 원문 | XOR로 뒤섞음 | 비공개 필드 출력 시 원문 노출 |
-| 마스크 숫자 판정 | ASCII, 전각 | 모든 유니코드 숫자 | 다른 문자 체계의 숫자가 그대로 보임 |
+| 마스크 숫자 판정 | ASCII, 전각 | 모든 유니코드 숫자형 문자 (`unicode.IsNumber`) | 다른 문자 체계의 숫자가 그대로 보임 |
 | 속성 테스트 | 한 자리 바꾸면 항상 무효 | CRN ±5, RRN·FRN 제외 | 체크섬 알고리즘이 원래 못 잡음 |
-| 전자정부 교차 검증 | Java 실행 비교 | Go로 옮긴 로직과 비교 | 내려받은 코드 실행이 차단됨. 저장소에 회귀 테스트로 남음 |
+| 전자정부 교차 검증 | Java 실행 비교 | Go로 옮긴 로직과 비교 | Java 없이 CI에서 돌고, 저장소에 회귀 테스트로 남음 |
 | `UnmarshalText` | 타입마다 작성 | 제네릭 함수 하나 | 같은 코드 6벌 |
+| 하위 모듈 이름 | `playground` (패키지 `kridpg`) | `kridpg` | 가져오는 경로와 패키지 이름을 맞춤 |

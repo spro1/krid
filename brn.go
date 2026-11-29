@@ -2,15 +2,22 @@ package krid
 
 import "github.com/spro1/krid/internal/checksum"
 
-// BRNRule validates 사업자등록번호 (10 digits, checksum).
+// BRNRule validates 사업자등록번호 (business registration number): 10 digits,
+// component ranges and checksum.
 type BRNRule struct{}
 
 // BRN is the rule for 사업자등록번호.
 var BRN BRNRule
 
 // BizNo is a validated 사업자등록번호. The zero value is empty.
-type BizNo struct{ d digits }
+type BizNo struct {
+	_ [0]*BizNo // blocks conversion from other number types with the same layout
+	d digits
+}
 
+// Parse normalizes s and validates it. Hyphens, spaces, tabs, dots and full-width
+// digits are accepted. Errors, in order of precedence: ErrChars, ErrLength,
+// ErrPrefix (component ranges, including 000-00-00000), ErrChecksum.
 func (BRNRule) Parse(s string) (BizNo, error) {
 	d, err := parseFixed(s, 10)
 	if err != nil {
@@ -25,21 +32,30 @@ func (BRNRule) Parse(s string) (BizNo, error) {
 	if checksum.BRN(d.b[:9]) != d.b[9] {
 		return BizNo{}, ErrChecksum
 	}
-	return BizNo{d}, nil
+	return BizNo{d: d}, nil
 }
 
+// Valid reports whether Parse succeeds. It does not allocate.
 func (r BRNRule) Valid(s string) bool { _, err := r.Parse(s); return err == nil }
 
 // Mask keeps only the first 5 digits: "120-81-*****". Extra digits are hidden too.
 func (BRNRule) Mask(s string) string { return maskDigits(s, 5, 0) }
 
-func (n BizNo) String() string               { return n.d.str() }
-func (n BizNo) Format() string               { return n.d.join(3, 5) }
-func (n BizNo) IsZero() bool                 { return n.d.n == 0 }
+// String returns the 10 digits without separators.
+func (n BizNo) String() string { return n.d.str() }
+
+// Format returns the hyphenated form "120-81-47521".
+func (n BizNo) Format() string { return n.d.join(3, 5) }
+
+// IsZero reports whether n is the empty zero value.
+func (n BizNo) IsZero() bool { return n.d.n == 0 }
+
+// MarshalText returns the digits without separators.
 func (n BizNo) MarshalText() ([]byte, error) { return []byte(n.d.str()), nil }
 
+// UnmarshalText parses b with BRN. Empty input gives the zero value.
 func (n *BizNo) UnmarshalText(b []byte) error {
-	return unmarshalText(n, b, BRN.Parse)
+	return unmarshalText(n, b, BRNRule{}.Parse)
 }
 
 // BizKind is read from the middle two digits (4th–5th) of a 사업자등록번호.
@@ -59,6 +75,7 @@ const (
 
 var bizKindNames = [...]string{"알 수 없음", "개인 과세", "개인 면세", "영리법인 본점", "영리법인 지점", "비영리법인", "국가·지자체", "외국법인", "기타"}
 
+// String returns the Korean name of the business type.
 func (k BizKind) String() string {
 	if int(k) < len(bizKindNames) {
 		return bizKindNames[k]
@@ -68,8 +85,8 @@ func (k BizKind) String() string {
 
 // Kind reports the business type. Codes not in the table give BizUnknown;
 // validation does not depend on it.
-// shortcut: code table is the commonly published one, not checked against 국세청 source.
 func (n BizNo) Kind() BizKind {
+	// shortcut: code table is the commonly published one, not checked against 국세청 source.
 	if n.d.n != 10 {
 		return BizUnknown
 	}

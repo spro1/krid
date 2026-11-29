@@ -8,7 +8,7 @@ krid가 어떻게 짜여 있는지, 왜 그렇게 짰는지를 적습니다. 사
 
 | 원칙 | 코드에 드러나는 곳 |
 |---|---|
-| 본체는 표준 라이브러리만 쓴다 | `go.mod`에 `require`가 없음. 외부 의존성은 `playground` 하위 모듈에만 |
+| 본체는 표준 라이브러리만 쓴다 | `go.mod`에 `require`가 없음. 외부 의존성은 `kridpg` 하위 모듈에만 |
 | 네트워크를 쓰지 않는다 | 형식만 판정. 실존 확인은 하지 않음 |
 | 불확실하면 느슨하게 | 주민·외국인번호 체크섬은 기본으로 보지 않음(`Strict()`로만) |
 | 실수로 새지 않게 | 주민·외국인번호는 출력 경로마다 마스킹, 내부 저장값도 뒤섞음 |
@@ -24,7 +24,7 @@ flowchart LR
         checksum["internal/checksum<br/>검증 숫자 계산 4종"]
         kridtest["kridtest<br/>가짜 번호 생성기"]
     end
-    subgraph pg["module github.com/spro1/krid/playground"]
+    subgraph pg["module github.com/spro1/krid/kridpg"]
         kridpg["kridpg<br/>validator 태그, 한국어 메시지"]
     end
     validator["go-playground/validator/v10"]
@@ -35,7 +35,7 @@ flowchart LR
 ```
 
 - `internal/checksum`은 `krid`와 `kridtest`가 함께 씁니다. 생성기와 검증기가 같은 공식을 쓰므로 둘이 어긋날 수 없습니다. `internal`이라 바깥에서는 가져다 쓸 수 없습니다.
-- `playground`를 별도 모듈로 둔 이유: 본체를 쓰는 사람이 validator와 그 의존성(`golang.org/x/crypto` 등)을 받지 않게 하려는 것입니다.
+- `kridpg`를 별도 모듈로 둔 이유: 본체를 쓰는 사람이 validator와 그 의존성(`golang.org/x/crypto` 등)을 받지 않게 하려는 것입니다.
 
 ## 3. 파일 지도
 
@@ -51,7 +51,7 @@ flowchart LR
 | `zip.go` | 우편번호: `ZipRule`, `ZipCode` |
 | `internal/checksum/checksum.go` | BRN, CRN, RRN, FRN 검증 숫자 |
 | `kridtest/kridtest.go` | 체크섬이 맞는 가짜 번호 생성 |
-| `playground/register.go`, `translate.go` | 태그 9개 등록, 한국어 메시지 |
+| `kridpg/register.go`, `translate.go` | 태그 9개 등록, 한국어 메시지 |
 
 ## 4. 핵심 타입
 
@@ -164,7 +164,7 @@ flowchart TD
 설계 규칙 세 가지:
 
 1. **앞에서부터 고정된 위치.** 숫자가 더 붙은 입력은 더 많이 가립니다. "뒤 n자리를 가린다"고 하면 긴 입력에서 가릴 자리가 밀려 숨긴 숫자가 드러납니다.
-2. **모든 유니코드 숫자를 가린다.** `normalize`가 받는 것(ASCII, 전각)보다 넓게 잡습니다. 거부될 입력이라도 마스크 결과에 숫자가 남지 않게 하려는 것입니다.
+2. **모든 유니코드 숫자형 문자를 가린다** (`unicode.IsNumber`: 다른 문자 체계의 숫자, 위첨자, 원 숫자). `normalize`가 받는 것(ASCII, 전각)보다 넓게 잡습니다. 거부될 입력이라도 마스크 결과에 숫자가 남지 않게 하려는 것입니다.
 3. **같은 번호에 대한 마스크는 합쳐도 원문이 되지 않는다.** 대표번호를 해석 못 한 입력과 같은 규칙(뒤 4자리)으로 가리는 이유입니다.
 
 `FuzzMask`가 이 성질들을 무작위 입력으로 확인합니다.
@@ -217,7 +217,7 @@ XOR 뒤섞기는 자기 자신이 역함수이고 결정적이라 `==` 비교가
 | 할당 | `prop_test.go` | 종류마다 `Valid` 할당 0 |
 | 유출 | `leak_test.go` | 민감 타입의 모든 출력 경로에 원문 없음 |
 | 퍼징 | `fuzz_test.go` | `Parse`는 패닉 없음, 전화번호는 정규형을 다시 파싱하면 같은 값. `Mask`는 남기는 숫자 수 상한 |
-| 연동 | `playground/register_test.go` | 태그별 통과·실패, 비문자열 필드, 한국어 메시지 |
+| 연동 | `kridpg/register_test.go` | 태그별 통과·실패, 비문자열 필드, 한국어 메시지 |
 
 테스트에 쓰는 주민·외국인번호는 모두 만들어 낸 것입니다. 체크섬까지 맞는 번호는 2090년생(7번째 자리 3, 7)으로 만들어 실존할 수 없게 했습니다.
 
@@ -230,5 +230,5 @@ CI(`.github/workflows/test.yml`)는 두 모듈에서 `go vet`, `go test -race -c
 3. `Valid`는 `Parse`를 부르는 한 줄, `UnmarshalText`는 `unmarshalText` 한 줄입니다.
 4. 민감 정보라면 `idNo`처럼 마스킹된 `String`, `GoString`, `LogValue`와 뒤섞인 저장을 둡니다.
 5. 체크섬이 있으면 `internal/checksum`에 넣고 출처 구현과 비교하는 테스트를 붙입니다.
-6. `krid_test.go`에 벡터, `TestValidAllocs`와 `FuzzParse`에 한 줄씩, `playground`에 태그와 메시지를 추가합니다.
+6. `krid_test.go`에 벡터, `TestValidAllocs`와 `FuzzParse`에 한 줄씩, `kridpg`에 태그와 메시지를 추가합니다.
 7. README 두 벌의 지원 범위와 출처 표, CHANGELOG를 갱신합니다.

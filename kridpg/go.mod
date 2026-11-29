@@ -1,4 +1,4 @@
-module github.com/spro1/krid/playground
+module github.com/spro1/krid/kridpg
 
 go 1.26.0
 
@@ -17,5 +17,5 @@ require (
 	golang.org/x/text v0.43.0 // indirect
 )
 
-// Remove before tagging playground/v0.1.0, after github.com/spro1/krid v0.1.0 is published.
+// Remove before tagging kridpg/v0.1.0, after github.com/spro1/krid v0.1.0 is published.
 replace github.com/spro1/krid => ../

@@ -7,8 +7,11 @@ import "strings"
 type PhoneRule struct{ mobileOnly, legacy bool }
 
 var (
-	Phone  PhoneRule                     // any number in the band table
-	Mobile = PhoneRule{mobileOnly: true} // 010 only, unless AllowLegacy
+	// Phone accepts any number in the band table: mobile, area codes, 070, 050x,
+	// 080 and 15xx/16xx/18xx. Old 01X mobile prefixes need AllowLegacy.
+	Phone PhoneRule
+	// Mobile accepts 010 numbers only, plus 01X with AllowLegacy.
+	Mobile = PhoneRule{mobileOnly: true}
 )
 
 // AllowLegacy also accepts the old mobile prefixes 011 and 016–019.
@@ -21,6 +24,11 @@ type PhoneNo struct {
 	split uint8
 }
 
+// Parse normalizes s to the domestic form and validates it. Hyphens, spaces,
+// tabs, dots, parentheses, full-width digits and a "+82" or "82" country code
+// are accepted. Errors, in order of precedence: ErrChars, ErrLength, ErrPrefix
+// (unknown band, other country code, exchange digit 0 or 1 after 010/070/area
+// codes, legacy prefix without AllowLegacy, non-mobile for Mobile).
 func (r PhoneRule) Parse(s string) (PhoneNo, error) {
 	t := strings.TrimLeft(s, " \t")
 	plus := strings.HasPrefix(t, "+")
@@ -65,15 +73,16 @@ func (r PhoneRule) Parse(s string) (PhoneNo, error) {
 	if e.exch && d.b[len(e.prefix)] < '2' {
 		return PhoneNo{}, ErrPrefix
 	}
-	if e.kind == KindLegacyMobile && !r.legacy {
+	if e.kind == PhoneLegacyMobile && !r.legacy {
 		return PhoneNo{}, ErrPrefix
 	}
-	if r.mobileOnly && e.kind != KindMobile && e.kind != KindLegacyMobile {
+	if r.mobileOnly && e.kind != PhoneMobile && e.kind != PhoneLegacyMobile {
 		return PhoneNo{}, ErrPrefix
 	}
 	return PhoneNo{d: d, kind: e.kind, split: e.split}, nil
 }
 
+// Valid reports whether Parse succeeds. It does not allocate.
 func (r PhoneRule) Valid(s string) bool { _, err := r.Parse(s); return err == nil }
 
 // Mask hides the middle group: "010-****-6789". Representative numbers and input
@@ -81,31 +90,38 @@ func (r PhoneRule) Valid(s string) bool { _, err := r.Parse(s); return err == ni
 // same number from different rules never combine into the whole number.
 func (r PhoneRule) Mask(s string) string {
 	p, err := r.Parse(s)
-	if err != nil || p.kind == KindRepresentative {
+	if err != nil || p.kind == PhoneRepresentative {
 		return maskDigits(s, 0, 4)
 	}
 	// The national digits after the prefix are a suffix of the input digits, even with +82.
 	return maskDigits(s, -(int(p.d.n) - int(p.split)), 4)
 }
 
-func (p PhoneNo) String() string  { return p.d.str() }
+// String returns the domestic digits without separators, e.g. "01023456789".
+func (p PhoneNo) String() string { return p.d.str() }
+
+// Kind reports the category of the number.
 func (p PhoneNo) Kind() PhoneKind { return p.kind }
-func (p PhoneNo) IsZero() bool    { return p.d.n == 0 }
+
+// IsZero reports whether p is the empty zero value.
+func (p PhoneNo) IsZero() bool { return p.d.n == 0 }
 
 // Format returns the hyphenated form: "010-2345-6789", "02-312-4567", "1588-1234".
 func (p PhoneNo) Format() string { return p.d.join(int(p.split), int(p.d.n)-4) }
 
 // E164 returns "+82…". Representative numbers (15xx etc.) have no E.164 form: ErrPrefix.
 func (p PhoneNo) E164() (string, error) {
-	if p.d.n == 0 || p.kind == KindRepresentative {
+	if p.d.n == 0 || p.kind == PhoneRepresentative {
 		return "", ErrPrefix
 	}
 	return "+82" + string(p.d.b[1:p.d.n]), nil
 }
 
+// MarshalText returns the domestic digits without separators.
 func (p PhoneNo) MarshalText() ([]byte, error) { return []byte(p.d.str()), nil }
 
-// UnmarshalText uses Phone with legacy prefixes allowed, to not reject stored data.
+// UnmarshalText parses b with Phone, legacy prefixes allowed so stored data is
+// not rejected. Empty input gives the zero value.
 func (p *PhoneNo) UnmarshalText(b []byte) error {
-	return unmarshalText(p, b, Phone.AllowLegacy().Parse)
+	return unmarshalText(p, b, PhoneRule{legacy: true}.Parse)
 }

@@ -5,7 +5,6 @@
 - Date: 2026-11-29
 - Status: Draft (before writing code)
 - Goal: A dependency-free Go package that validates, normalizes and masks Korean identification numbers and contact formats. Includes go-playground/validator tag integration
-- A new repository, independent of the projects in progress
 
 ## 0. Competitive check results (as of 2026-11-29)
 
@@ -24,7 +23,7 @@ In short, Go has small packages scattered around that each handle one or two kin
 
 Not checked: these are the results of two searches. Before implementation, search pkg.go.dev once more for `korea`, `korean`, `kr`, `brn`, `rrn`.
 
-Honest assessment: of the three projects, this is the smallest and the fastest to finish, but since it organizes scattered things rather than creating something new, its impact is also the smallest.
+Honest assessment: this is small and quick to finish, but since it organizes scattered things rather than creating something new, its impact is also small.
 
 ## 1. Background and problem
 

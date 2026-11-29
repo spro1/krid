@@ -31,15 +31,15 @@ krid/                      module github.com/spro1/krid   (go 1.22, standard lib
   zip.go
   internal/checksum/       4 checksum calculations. Shared by krid and kridtest
   kridtest/                generator of valid fake numbers
-  playground/              module github.com/spro1/krid/playground  (package kridpg)
+  kridpg/                  module github.com/spro1/krid/kridpg
     go.mod                 require: krid, go-playground/validator/v10
     register.go            tag registration
     translate.go           Korean messages
 ```
 
-- Go 1.22 is the minimum, because of `log/slog` and `math/rand/v2` in `kridtest`. `playground` is go 1.26 because validator v10.30.6 requires it.
+- Go 1.22 is the minimum, because of `log/slog` and `math/rand/v2` in `kridtest`. `kridpg` is go 1.26 because validator v10.30.6 requires it.
 - The number range table's "split into a data file" (section 11) is implemented as a single Go table literal file (`phone_table.go`). There is no separate `embed` or parser. Change history goes in the CHANGELOG.
-- The submodule is tagged separately in the form `playground/v0.1.0`. `go.work` is not used because it tried to fetch the unpublished krid from the remote and failed. Instead, `playground/go.mod` has `replace github.com/spro1/krid => ../`, which is removed after krid v0.1.0 is published and before tagging.
+- The submodule is tagged separately in the form `kridpg/v0.1.0`. `go.work` is not used because it tried to fetch the unpublished krid from the remote and failed. Instead, `kridpg/go.mod` has `replace github.com/spro1/krid => ../`, which is removed after krid v0.1.0 is published and before tagging.
 
 ## 3. Core types
 
@@ -54,9 +54,9 @@ type digits struct {
 
 type BizNo      struct{ d digits }
 type CorpNo     struct{ d digits }
-type ResidentNo struct{ d digits }
-type ForeignNo  struct{ d digits }
-type PhoneNo    struct{ d digits; kind PhoneKind }
+type ResidentNo struct{ idNo }  // idNo{ x digits }: stored XOR-scrambled (3.4)
+type ForeignNo  struct{ idNo }
+type PhoneNo    struct{ d digits; kind PhoneKind; split uint8 }
 type ZipCode    struct{ d digits }
 ```
 
@@ -138,7 +138,7 @@ func normalize(s string, max int, extra string) (digits, error)
 
 - Iterates once, rune by rune.
 - `0`–`9` are kept as is; full-width `０`–`９` (U+FF10–FF19) are converted to half-width.
-- `-`, spaces and `.` are skipped. Characters in `extra` are also skipped. Only phone numbers pass `"()+"`.
+- `-`, spaces, tabs and `.` are skipped. Characters in `extra` are also skipped. Only phone numbers pass `"()"`; a single leading `+` is stripped before normalizing.
 - Any other character is `ErrChars`.
 
 Phone numbers follow "keep only the digits" from section 5.5 of the base document, but stray characters such as letters are rejected with `ErrChars`, the same as for the other kinds. `+` is allowed only at the start.
@@ -159,7 +159,7 @@ An all-zero number (`000-00-00000`) passes the business and corporate checksums,
 
 ```go
 // Keeps the format of s (hyphens, spaces) and replaces the digits from the from-th (counting from the end if negative) up to before the last keepTail with '*'.
-// Digits are detected with unicode.IsDigit: wider than what normalize accepts, so no digit leaks.
+// Digits are detected with unicode.IsNumber: wider than what normalize accepts, so no digit leaks.
 func maskDigits(s string, from, keepTail int) string
 ```
 
@@ -181,10 +181,10 @@ Checksum calculation lives in `internal/checksum`. Input is digit bytes; output 
 
 | Kind | Calculation | Confidence |
 |---|---|---|
-| BRN | Sum of the first 9 digits × `1 3 7 1 3 7 1 3 5` + `(9th digit × 5) / 10`. Check digit = `(10 - sum % 10) % 10` | Verified by hand with 3 published numbers |
-| CRN | Sum of the first 12 digits × repeating `1 2`. Check digit = `(10 - sum % 10) % 10` | Verified by hand with 1 published number |
-| RRN | Sum of the first 12 digits × `2 3 4 5 6 7 8 9 2 3 4 5`. Check digit = `(11 - sum % 11) % 10` | Widely known formula |
-| FRN | Same sum as RRN. Check digit = `((11 - sum % 11) % 10 + 2) % 10` | Verified |
+| BRN | Sum of the first 9 digits × `1 3 7 1 3 7 1 3 5` + `(9th digit × 5) / 10`. Check digit = `(10 - sum % 10) % 10` | Matches eGovFrame (100,000 random inputs) |
+| CRN | Sum of the first 12 digits × repeating `1 2`. Check digit = `(10 - sum % 10) % 10` | Matches eGovFrame (100,000 random inputs) |
+| RRN | Sum of the first 12 digits × `2 3 4 5 6 7 8 9 2 3 4 5`. Check digit = `(11 - sum % 11) % 10` | Matches eGovFrame (100,000 random inputs) |
+| FRN | Same sum as RRN. Check digit = `((11 - sum % 11) % 10 + 2) % 10` | Matches eGovFrame (100,000 random inputs) |
 
 All four formulas match `internal/checksum/egov_test.go`, a Go port of the logic in eGovFrame (전자정부 표준프레임워크) `EgovNumberCheckUtil`, when compared on 100,000 random inputs per kind. eGovFrame determines the century of a foreigner registration number from the first digit of the birth year, but krid determines it from the 7th digit, as with resident registration numbers.
 
@@ -208,7 +208,7 @@ The extra conditions for foreigner registration numbers in the eGovFrame impleme
 
 Check order:
 
-1. `normalize(s, 15, "()+")`.
+1. Trim leading spaces and tabs, strip one leading `+`, then `normalize(s, 14, "()")`.
 2. If the digits start with `82`, strip it. If the remaining digits do not start with `0`, prepend `0` (accepts both `+82 10…` and `+82 010…`). Domestic numbers start with `0` or `1`, so they are not confused with an `82` prefix. Leftover bytes at the end of the array are cleared so `==` comparison works.
 3. If there are 0 digits or more than 12, `ErrLength`.
 4. If the input started with `+` but not `82`, `ErrPrefix`.
@@ -227,14 +227,14 @@ var phoneTable = []struct {
     split    uint8 // digit count of the first group in Format
     exch     bool  // check exchange first digit 2–9
 }{
-    {"010", KindMobile, 11, 11, 3, true},
-    {"011", KindLegacyMobile, 10, 11, 3, false}, // same for 016, 017, 018, 019
-    {"02", KindLandline, 9, 10, 2, true},
-    {"031", KindLandline, 10, 11, 3, true},      // same for 032, 033, 041–044, 051–055, 061–064
-    {"070", KindVoIP, 11, 11, 3, true},
-    {"050", KindVirtual, 11, 12, 4, false},
-    {"080", KindTollFree, 10, 11, 3, false},
-    {"15", KindRepresentative, 8, 8, 4, false},  // same for 16, 18
+    {"010", PhoneMobile, 11, 11, 3, true},
+    {"011", PhoneLegacyMobile, 10, 11, 3, false}, // same for 016, 017, 018, 019
+    {"02", PhoneLandline, 9, 10, 2, true},
+    {"031", PhoneLandline, 10, 11, 3, true},      // same for 032, 033, 041–044, 051–055, 061–064
+    {"070", PhoneVoIP, 11, 11, 3, true},
+    {"050", PhoneVirtual, 11, 12, 4, false},
+    {"080", PhoneTollFree, 10, 11, 3, false},
+    {"15", PhoneRepresentative, 8, 8, 4, false},  // same for 16, 18
 }
 ```
 
@@ -250,7 +250,7 @@ Break points in `Format()`:
 
 5 digits passes, 6 digits is `ErrLegacyZip`, anything else is `ErrLength`. `Format()` is the same as `String()`.
 
-## 6. validator integration (`playground`)
+## 6. validator integration (`kridpg`)
 
 ```go
 package kridpg
@@ -272,7 +272,7 @@ func RegisterTranslations(v *validator.Validate, t ut.Translator) error
 - The whole implementation is a loop over one `map[string]func(string) bool` that calls `RegisterValidation`.
 - If the field is not a string, `false`.
 - An empty string is `false`. Optional fields use validator's convention, `omitempty,kr_brn`.
-- Korean messages use `universal-translator`, which validator already depends on. No new dependency. One sentence per tag ("{0}은(는) 올바른 사업자등록번호가 아닙니다", "{0} is not a valid business registration number").
+- Korean messages use `universal-translator`, which validator already depends on. No new dependency. One sentence per tag (e.g. "{0}은(는) 올바른 사업자등록번호가 아닙니다", meaning "{0} is not a valid business registration number").
 
 ## 7. `kridtest`
 
@@ -292,12 +292,13 @@ Taking a `*rand.Rand` makes tests reproducible by seed. Random digits are filled
 
 | File | Contents |
 |---|---|
-| `*_test.go` (per kind) | Tables of valid and invalid vectors. Each row states which rule it tests and the expected error |
-| `prop_test.go` (`package krid_test`) | `kridtest` numbers are always `Valid`. For checksum kinds, changing one digit always makes it invalid |
+| `krid_test.go` | Tables of valid and invalid vectors. Each row states which rule it tests and the expected error |
+| `prop_test.go` (`package krid_test`) | `kridtest` numbers are always `Valid`. For checksum kinds, changing one digit makes it invalid, except changes the algorithm cannot catch (CRN ±5; RRN/FRN excluded) |
 | `fuzz_test.go` | `FuzzParse`, `FuzzMask`: no panic on any input. No digits remain in the positions `Mask` should hide |
-| `alloc_test.go` | `testing.AllocsPerRun` shows 0 allocations for `Valid` for every kind |
+| `prop_test.go` (`TestValidAllocs`) | `testing.AllocsPerRun` shows 0 allocations for `Valid` for every kind |
+| `internal/checksum/egov_test.go` | Checksums match a Go port of eGovFrame on 100,000 random inputs per kind |
 | `leak_test.go` | Printing sensitive types with `%v`, `%s`, `%q`, `%#v`, and the `slog` text and JSON handlers shows none of the trailing raw digits |
-| `playground/register_test.go` | One pass and one fail per tag, non-string fields, Korean messages |
+| `kridpg/register_test.go` | One pass and one fail per tag, non-string fields, Korean messages |
 
 Starting vectors computed by hand:
 
@@ -307,16 +308,16 @@ Starting vectors computed by hand:
 | BRN | `120-81-47520` | `ErrChecksum` |
 | CRN | `130111-0006246` (published corporate number) | Valid |
 | RRN | `900101-1234567` | Valid by default, `ErrChecksum` with Strict |
-| RRN | `900101-1234568` | Valid with Strict |
+| RRN | `900101-3234563` | Valid with Strict (born 2090, so never a real number) |
 | RRN | `900230-1234567` | `ErrDate` |
 | RRN | `900101-5234567` | `ErrPrefix` (foreigner digit) |
-| FRN | `900101-5234561` | Valid with Strict. Only if the formula in section 5 is right |
+| FRN | `900101-7234566` | Valid with Strict (born 2090, so never a real number) |
 
 The resident and foreigner vectors are made-up numbers. The business and corporate vectors are publicly disclosed numbers, so they can go in the repository.
 
-The 100,000-case cross-check against the eGovFrame implementation (section 9) is a one-off task that needs a Java runtime, so it is not in the v0.1 code. Instead, the FRN formula is compared by eye against the corresponding method in the eGovFrame source, and a few vectors computed from that source are added to the table.
+The cross-check is `internal/checksum/egov_test.go`: the eGovFrame logic ported to Go, compared on 100,000 random inputs per kind and kept as a regression test.
 
-CI is a single GitHub Actions file that runs `go vet ./...` and `go test -race -cover ./...` in both modules. Fuzzing in CI runs only the seed corpus.
+CI is a single GitHub Actions file that runs `go vet ./...`, `go test -race -cover ./...`, `govulncheck` and a `gofmt` check in both modules. Fuzzing in CI runs only the seed corpus.
 
 ## 9. Implementation order
 
@@ -328,14 +329,14 @@ CI is a single GitHub Actions file that runs `go vet ./...` and `go test -race -
 | 3 | `rrn.go` (resident + foreigner) | Date, 7th digit and Strict vectors pass, `leak_test.go` passes |
 | 4 | `phone.go`, `phone_table.go`, `zip.go` | Min and max digit-count vectors pass for every row of the range table |
 | 5 | `kridtest`, property tests, allocation tests | Coverage 95% or higher |
-| 6 | `playground` module | 9 tags registered, Korean messages |
+| 6 | `kridpg` module | 9 tags registered, Korean messages |
 | 7 | README (bug examples from common implementations, the limits in section 3.4, privacy notice), CI, `v0.1.0` tag | - |
 
 Steps 1–4 are the first day's work, 5–7 the second day's.
 
 ## 10. Things to check before coding
 
-> Results checked after implementation on 2026-11-29: the FRN formula matches the eGovFrame source (100,000-case comparison). The resident registration number overhaul took effect in October 2020 and was confirmed to apply to new and changed numbers (whether it applies to foreigners is unconfirmed). The business type code table and the phone range table remain unconfirmed because the official source texts could not be found. A fresh competitor search still found no Go package that covers all of these in one place (`beautiful-store/validate-registration-number` covers only resident and foreigner numbers). The python-stdnum component range check was added for business registration numbers. Details are in the README's "Sources and limits".
+> Results checked after implementation on 2026-11-29: the FRN formula matches the eGovFrame source (100,000-case comparison). The resident registration number overhaul took effect in October 2020 and was confirmed to apply to new and changed numbers (whether it applies to foreigners is unconfirmed). The phone range table was checked against the MSIT Numbering Management Rules (Notice 2021-93) except the total lengths of 050 and 080. The business type code table remains unconfirmed. A fresh competitor search still found no Go package that covers all of these in one place (`beautiful-store/validate-registration-number` covers only resident and foreigner numbers). The python-stdnum component range check was added for business registration numbers. Details are in the README's "Sources and limits".
 
 Of the items the base document deferred "until sources are confirmed", only those that block v0.1 are listed. The following were not confirmed in this design either.
 
@@ -361,7 +362,8 @@ The first three are designed so that even if wrong, default-mode results do not 
 | Business/corporate mask | Last n digits | Keep only the first n digits | Hidden digits were exposed on long input |
 | Representative number mask | Mask the last 4 digits | Keep only the last 4 digits | Combining per-rule masks revealed the whole number |
 | Stored value of resident/foreigner numbers | Raw value | Scrambled with XOR | Raw value exposed when unexported fields are printed |
-| Mask digit detection | ASCII, full-width | All Unicode digits | Digits from other scripts were shown as is |
+| Mask digit detection | ASCII, full-width | All Unicode number characters (`unicode.IsNumber`) | Digits from other scripts were shown as is |
 | Property tests | Changing one digit always invalidates | Excludes CRN ±5, RRN and FRN | The checksum algorithms inherently cannot catch these |
-| eGovFrame cross-check | Run and compare in Java | Compare against logic ported to Go | Running downloaded code was blocked. Kept in the repository as a regression test |
+| eGovFrame cross-check | Run and compare in Java | Compare against logic ported to Go | A Go port runs in CI without a Java runtime and stays in the repository as a regression test |
 | `UnmarshalText` | Written per type | One generic function | Same code six times |
+| Submodule name | `playground` (package `kridpg`) | `kridpg` | Import path and package name should match |
