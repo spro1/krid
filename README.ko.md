@@ -11,7 +11,6 @@
 
 [![Go Reference](https://pkg.go.dev/badge/github.com/spro1/krid.svg)](https://pkg.go.dev/github.com/spro1/krid)
 [![test](https://github.com/spro1/krid/actions/workflows/test.yml/badge.svg)](https://github.com/spro1/krid/actions/workflows/test.yml)
-[![Go Report Card](https://goreportcard.com/badge/github.com/spro1/krid)](https://goreportcard.com/report/github.com/spro1/krid)
 [![Version](https://img.shields.io/github/v/tag/spro1/krid?sort=semver&filter=v*&label=version)](https://github.com/spro1/krid/tags)
 [![Go version](https://img.shields.io/github/go-mod/go-version/spro1/krid)](go.mod)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
