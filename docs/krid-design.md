@@ -1,63 +1,65 @@
-# krid 설계 문서 (가칭)
+# krid Design Document (working title)
 
-- 작성일: 2026-11-29
-- 상태: 초안 (코드 작성 전)
-- 목표: 한국 식별번호와 연락처 형식을 검증, 정규화, 마스킹하는 의존성 없는 Go 패키지. go-playground/validator 태그 연동 포함
-- 진행 중인 프로젝트와는 독립된 새 저장소
+**English** | [한국어](krid-design.ko.md)
 
-## 0. 경쟁 확인 결과 (2026-11-29 기준)
+- Date: 2026-11-29
+- Status: Draft (before writing code)
+- Goal: A dependency-free Go package that validates, normalizes and masks Korean identification numbers and contact formats. Includes go-playground/validator tag integration
+- A new repository, independent of the projects in progress
 
-1차 확인에서는 "한국 특화 패키지가 안 보인다"고 했지만, 더 찾으니 조각으로는 있었습니다.
+## 0. Competitive check results (as of 2026-11-29)
 
-| 대상 | 하는 일 | 겹치는 정도 |
+The first check said "no Korea-specific package is visible", but a further search found some in pieces.
+
+| Target | What it does | Overlap |
 |---|---|---|
-| `YooGenie/validate-registration-number` | Go. 주민등록번호와 외국인등록번호 검증 | 일부 |
-| YooGenie의 사업자번호 패키지 | Go. 사업자등록번호 검증. 위와 별도 저장소 | 일부 |
-| `arkd0ng/go-utils/validation` | Go. 범용 검증 100여 종 안에 일부 국가의 주민번호 검증 포함 | 낮음 |
-| `go-playground/validator` | Go 표준 격의 구조체 검증기. 한국 번호 태그는 없는 것으로 보임 (전체 태그 목록 대조는 못 함) | 연동 대상 |
-| `django-korean-fields` | Python/Django. 주민, 사업자, 법인, 휴대폰 필드 | 언어가 다름. 범위의 참고 |
-| 전자정부 표준프레임워크 `EgovNumberCheckUtil` | Java. 주민, 법인, 사업자, 외국인등록번호 검증 | 언어가 다름. 범위의 참고 |
+| `YooGenie/validate-registration-number` | Go. Validates resident registration numbers (주민등록번호) and foreigner registration numbers (외국인등록번호) | Partial |
+| YooGenie's business number package | Go. Validates business registration numbers (사업자등록번호). A separate repository from the above | Partial |
+| `arkd0ng/go-utils/validation` | Go. Among about 100 general-purpose validations, includes resident number validation for some countries | Low |
+| `go-playground/validator` | The de facto standard struct validator for Go. Appears to have no Korean number tags (did not check against the full tag list) | Integration target |
+| `django-korean-fields` | Python/Django. Resident, business, corporate (법인) and mobile phone fields | Different language. Reference for scope |
+| eGovFrame (전자정부 표준프레임워크) `EgovNumberCheckUtil` | Java. Validates resident, corporate, business and foreigner registration numbers | Different language. Reference for scope |
 
-정리하면 Go에는 번호 한두 종류씩을 다루는 작은 패키지가 흩어져 있고, **한곳에 모아 validator 태그까지 붙인 것**은 찾지 못했습니다.
+In short, Go has small packages scattered around that each handle one or two kinds of number, and I did not find **one that gathers them in one place and adds validator tags**.
 
-확인하지 못한 것: 검색 두 번으로 본 결과입니다. 구현 전에 pkg.go.dev에서 `korea`, `korean`, `kr`, `brn`, `rrn`으로 한 번 더 찾아야 합니다.
+Not checked: these are the results of two searches. Before implementation, search pkg.go.dev once more for `korea`, `korean`, `kr`, `brn`, `rrn`.
 
-솔직한 평가: 세 프로젝트 중 가장 작고 가장 빨리 끝나지만, 새로운 것이 아니라 흩어진 것을 정리하는 일이라 임팩트도 가장 작습니다.
+Honest assessment: of the three projects, this is the smallest and the fastest to finish, but since it organizes scattered things rather than creating something new, its impact is also the smallest.
 
-## 1. 배경과 문제
+## 1. Background and problem
 
-한국 서비스의 Go 백엔드는 가입, 정산, 세금계산서 기능을 만들 때마다 같은 검증 코드를 다시 씁니다.
+Go backends for Korean services rewrite the same validation code every time they build sign-up, settlement or tax invoice (세금계산서) features.
 
-- 블로그에서 체크섬 코드를 복사해 프로젝트마다 `util` 패키지에 넣습니다. 테스트 벡터가 없고 틀린 구현이 돌아다닙니다.
-- 하이픈과 공백이 섞인 입력을 정규화하는 코드가 검증과 따로 놉니다.
-- 2020년 10월 이후 발급된 주민등록번호는 뒷자리가 임의 번호라 예전 체크섬 검증을 통과하지 못할 수 있는데, 복사된 코드는 대부분 이를 반영하지 않습니다.
-- 로그에 번호가 그대로 찍힙니다. 마스킹 함수가 없어서입니다.
+- Checksum code is copied from blogs and put into a `util` package in each project. There are no test vectors, and wrong implementations circulate.
+- The code that normalizes input mixed with hyphens and spaces lives separately from validation.
+- Resident registration numbers issued after October 2020 have random digits in the back part, so they may fail the old checksum validation, but most copied code does not account for this.
+- Numbers are printed to logs as-is, because there is no masking function.
 
-## 2. 목표와 비목표
+## 2. Goals and non-goals
 
-### 목표
+### Goals
 
-1. 번호 종류마다 검증, 정규화, 표시 형식, 마스킹을 같은 모양의 API로 제공한다.
-2. 본체는 표준 라이브러리만 쓴다.
-3. go-playground/validator 태그를 별도 하위 모듈로 제공한다.
-4. 모든 규칙에 출처와 테스트 벡터를 둔다.
-5. 네트워크를 쓰지 않는다.
+1. For each kind of number, provide validation, normalization, display formatting and masking through APIs of the same shape.
+2. The core uses only the standard library.
+3. Provide go-playground/validator tags as a separate submodule.
+4. Every rule has a source and test vectors.
+5. No network use.
 
-### 비목표
+### Non-goals
 
-- 실존 확인. 형식이 맞다는 것과 실제로 발급된 번호라는 것은 다릅니다. 사업자 상태 조회는 국세청 API의 영역이고 이 패키지는 호출하지 않습니다.
-- 계좌번호 검증. 은행마다 형식이 다르고 공개된 체크 규칙이 없어 틀린 판정을 낼 수밖에 없습니다.
-- 신용카드(Luhn), 이메일 같은 범용 검증. 이미 validator에 있습니다.
-- 한글 처리(조사, 초성). gohangul 등이 있습니다.
-- 공휴일과 영업일. 별개의 문제입니다.
+- Existence checks. Being correctly formatted is different from being an actually issued number. Business status lookup is the domain of the National Tax Service (국세청) API, and this package does not call it.
+- Bank account number validation. Formats differ by bank and there are no public check rules, so it would inevitably produce wrong verdicts.
+- General-purpose validation such as credit cards (Luhn) and email. These already exist in validator.
+- Hangul processing (particles, initial consonants). gohangul and others exist.
+- Public holidays and business days. A separate problem.
 
-## 3. 사용 모습
+## 3. Usage
 
 ```go
 import "github.com/spro1/krid"
 
-krid.BRN.Valid("120-81-47521")          // 사업자등록번호 → bool
-n, err := krid.BRN.Parse(" 1208147521") // 정규화된 값과 구체적 오류
+krid.BRN.Valid("120-81-47521")          // business registration number → bool
+n, err := krid.BRN.Parse(" 1208147521") // normalized value and specific error
 n.String()                              // "1208147521"
 n.Format()                              // "120-81-47521"
 
@@ -65,7 +67,7 @@ krid.Mobile.Parse("010 1234 5678")      // Format() → "010-1234-5678", E164() 
 krid.RRN.Mask("900101-1234567")         // "900101-1******"
 ```
 
-validator 연동 (하위 모듈 `krid/playground`):
+validator integration (submodule `krid/playground`):
 
 ```go
 v := validator.New()
@@ -78,104 +80,104 @@ type Merchant struct {
 }
 ```
 
-## 4. 지원 범위
+## 4. Scope
 
-| 종류 | 식별자 | 검증 수준 | 단계 |
+| Kind | Identifier | Validation level | Phase |
 |---|---|---|---|
-| 사업자등록번호 | `BRN`, `kr_brn` | 10자리 + 체크섬 | v0.1 |
-| 법인등록번호 | `CRN`, `kr_crn` | 13자리 + 체크섬 | v0.1 |
-| 주민등록번호 | `RRN`, `kr_rrn` | 13자리 + 생년월일 + 성별·세기 자리. 체크섬은 선택 (5.3) | v0.1 |
-| 외국인등록번호 | `FRN`, `kr_frn` | 13자리 + 생년월일 + 구분 자리. 체크섬은 선택 | v0.1 |
-| 휴대전화 | `Mobile`, `kr_mobile` | 식별번호와 자릿수 | v0.1 |
-| 전화번호 전체 | `Phone`, `kr_phone` | 지역번호, 인터넷전화, 대표번호, 수신자 부담 포함 | v0.1 |
-| 우편번호 | `Zip`, `kr_zip` | 5자리. 구 6자리는 별도 오류로 구분 | v0.1 |
-| 운전면허번호 | `DriverLicense`, `kr_dl` | 형식만 | v0.2 |
-| 여권번호 | `Passport`, `kr_passport` | 형식만 (구형과 차세대 여권) | v0.2 |
-| 자동차 등록번호 | `Plate`, `kr_plate` | 형식과 용도 기호 | v0.2 |
+| Business registration number | `BRN`, `kr_brn` | 10 digits + checksum | v0.1 |
+| Corporate registration number (법인등록번호) | `CRN`, `kr_crn` | 13 digits + checksum | v0.1 |
+| Resident registration number | `RRN`, `kr_rrn` | 13 digits + date of birth + gender/century digit. Checksum optional (5.3) | v0.1 |
+| Foreigner registration number | `FRN`, `kr_frn` | 13 digits + date of birth + classification digit. Checksum optional | v0.1 |
+| Mobile phone | `Mobile`, `kr_mobile` | Prefix and number of digits | v0.1 |
+| All phone numbers | `Phone`, `kr_phone` | Includes area codes, internet phone, representative numbers (대표번호) and toll-free | v0.1 |
+| Postal code | `Zip`, `kr_zip` | 5 digits. Old 6-digit codes distinguished with a separate error | v0.1 |
+| Driver's license number | `DriverLicense`, `kr_dl` | Format only | v0.2 |
+| Passport number | `Passport`, `kr_passport` | Format only (old and next-generation passports) | v0.2 |
+| Vehicle registration number | `Plate`, `kr_plate` | Format and usage symbol | v0.2 |
 
-## 5. 검증 규칙
+## 5. Validation rules
 
-아래 규칙은 널리 알려진 내용을 정리한 것이고, 구현할 때 항목마다 공식 출처나 전자정부 표준프레임워크 구현과 대조해 테스트 벡터를 만듭니다.
+The rules below summarize widely known information. During implementation, each item will be checked against an official source or the eGovFrame implementation to build test vectors.
 
-### 5.1 사업자등록번호 (10자리)
+### 5.1 Business registration number (10 digits)
 
-- 앞 9자리에 가중치 `1 3 7 1 3 7 1 3 5`를 곱해 더합니다.
-- 9번째 자리와 5의 곱은 10으로 나눈 몫을 한 번 더 더합니다.
-- `(10 - 합 mod 10) mod 10`이 마지막 자리와 같아야 합니다.
-- 가운데 두 자리(개인·법인 구분 코드)로 `Kind()`를 제공합니다: 개인 과세, 개인 면세, 법인 등. 구분 코드표는 출처 확인 후 넣습니다.
+- Multiply the first 9 digits by the weights `1 3 7 1 3 7 1 3 5` and sum.
+- For the product of the 9th digit and 5, add the quotient of division by 10 once more.
+- `(10 - sum mod 10) mod 10` must equal the last digit.
+- Provide `Kind()` based on the middle two digits (individual/corporate classification code): individual taxable, individual tax-exempt, corporation, etc. The classification code table will be added after its source is confirmed.
 
-### 5.2 법인등록번호 (13자리)
+### 5.2 Corporate registration number (13 digits)
 
-- 앞 12자리에 가중치 `1 2`를 번갈아 곱해 더합니다.
-- `(10 - 합 mod 10) mod 10`이 마지막 자리와 같아야 합니다.
+- Multiply the first 12 digits alternately by the weights `1 2` and sum.
+- `(10 - sum mod 10) mod 10` must equal the last digit.
 
-### 5.3 주민등록번호 (13자리)
+### 5.3 Resident registration number (13 digits)
 
-- 앞 6자리가 실제 날짜여야 합니다. 세기는 7번째 자리로 정합니다.
-- 7번째 자리의 허용 값과 뜻(내국인·외국인, 성별, 세기)을 표로 둡니다.
-- 체크섬: 가중치 `2 3 4 5 6 7 8 9 2 3 4 5`, `(11 - 합 mod 11) mod 10`.
+- The first 6 digits must be a real date. The century is determined by the 7th digit.
+- Keep a table of the allowed values of the 7th digit and their meaning (Korean national/foreigner, gender, century).
+- Checksum: weights `2 3 4 5 6 7 8 9 2 3 4 5`, `(11 - sum mod 11) mod 10`.
 
-**체크섬을 기본으로 강제하지 않습니다.** 2020년 10월부터 새로 발급되는 번호는 뒷자리(성별 자리 제외)가 임의 번호로 바뀌어, 기존 체크섬을 통과하지 못하는 정상 번호가 있을 수 있습니다. 그래서 두 가지 모드를 둡니다.
+**The checksum is not enforced by default.** For numbers newly issued since October 2020, the back digits (except the gender digit) were changed to random numbers, so there may be valid numbers that fail the existing checksum. So there are two modes.
 
-| 모드 | 동작 | 용도 |
+| Mode | Behavior | Use |
 |---|---|---|
-| `RRN` (기본) | 자릿수, 날짜, 7번째 자리만 확인 | 신규 가입 등 일반 용도 |
-| `RRN.Strict()` | 체크섬까지 확인 | 2020-10 이전 발급 번호만 다루는 레거시 데이터 정리 |
+| `RRN` (default) | Checks only number of digits, date and 7th digit | General use such as new sign-ups |
+| `RRN.Strict()` | Also checks the checksum | Cleaning legacy data that only contains numbers issued before 2020-10 |
 
-validator 태그도 `kr_rrn`과 `kr_rrn_strict`로 나눕니다. 이 구분이 흩어진 기존 패키지들과 가장 실질적으로 다른 부분입니다. 제도 변경의 정확한 시행일과 범위는 구현 전에 행정안전부 자료로 확인합니다.
+The validator tags are also split into `kr_rrn` and `kr_rrn_strict`. This distinction is the most substantive difference from the scattered existing packages. The exact effective date and scope of the system change will be confirmed with Ministry of the Interior and Safety (행정안전부) materials before implementation.
 
-### 5.4 외국인등록번호
+### 5.4 Foreigner registration number
 
-- 구조는 주민등록번호와 같고 7번째 자리가 외국인용 값입니다.
-- 체크섬 공식이 주민등록번호와 다릅니다. 공식은 출처 확인 후 넣고, 마찬가지로 기본은 체크섬 없이 확인합니다.
+- The structure is the same as the resident registration number, and the 7th digit holds a value for foreigners.
+- The checksum formula differs from the resident registration number. The formula will be added after its source is confirmed, and likewise the default check is without the checksum.
 
-### 5.5 전화번호
+### 5.5 Phone numbers
 
-입력에서 숫자만 남긴 뒤 `+82`나 `82` 접두를 `0`으로 바꾸고 판정합니다.
+Keep only the digits of the input, replace a `+82` or `82` prefix with `0`, then classify.
 
-| 종류 | 접두 | 전체 자릿수 |
+| Kind | Prefix | Total digits |
 |---|---|---|
-| 휴대전화 | 010 | 11 |
-| 휴대전화 (구 식별번호) | 011, 016, 017, 018, 019 | 10~11. `Mobile`은 기본 거부, 옵션으로 허용 |
-| 서울 | 02 | 9~10 |
-| 지역 | 031~033, 041~044, 051~055, 061~064 | 10~11 |
-| 인터넷전화 | 070 | 11 |
-| 안심번호 등 | 050x | 11~12 |
-| 수신자 부담 | 080 | 10~11 |
-| 대표번호 | 15xx, 16xx, 18xx | 8 |
+| Mobile phone | 010 | 11 |
+| Mobile phone (old prefixes) | 011, 016, 017, 018, 019 | 10~11. Rejected by `Mobile` by default, allowed via an option |
+| Seoul | 02 | 9~10 |
+| Regional | 031~033, 041~044, 051~055, 061~064 | 10~11 |
+| Internet phone | 070 | 11 |
+| Safe numbers (안심번호), etc. | 050x | 11~12 |
+| Toll-free | 080 | 10~11 |
+| Representative number | 15xx, 16xx, 18xx | 8 |
 
-`Parse` 결과는 `Kind()`, `Format()`(하이픈), `E164()`를 제공합니다. 대표번호는 E.164 표현이 없으므로 `E164()`가 오류를 돌려줍니다. 번호 대역표는 구현 전에 과기정통부 번호 체계 자료와 대조합니다.
+The `Parse` result provides `Kind()`, `Format()` (hyphenated) and `E164()`. Representative numbers have no E.164 representation, so `E164()` returns an error. The number range table will be checked against the Ministry of Science and ICT (과기정통부) numbering plan materials before implementation.
 
-### 5.6 우편번호
+### 5.6 Postal codes
 
-- 5자리 숫자 (2015년 8월 도입된 국가기초구역번호).
-- 6자리 구 우편번호는 `ErrLegacyZip`으로 구분해 "형식 오류"와 "옛 번호"를 나눠 안내할 수 있게 합니다.
-- 실제 배정 여부는 확인하지 않습니다.
+- 5 digits (the national basic zone number (국가기초구역번호) introduced in August 2015).
+- Old 6-digit postal codes are distinguished with `ErrLegacyZip`, so that "format error" and "old number" can be reported separately.
+- Whether a code is actually assigned is not checked.
 
-### 5.7 v0.2 항목
+### 5.7 v0.2 items
 
-- 운전면허번호: 12자리 숫자 `지역(2)-연도(2)-일련(6)-검증(2)`. 지역이 한글로 적힌 옛 표기도 받아 숫자로 정규화합니다. 형식만 봅니다.
-- 여권번호: 구형(영문 1자 + 숫자 8자)과 차세대 여권(영문 1자 + 숫자 3자 + 영문 1자 + 숫자 4자). 형식만 봅니다.
-- 자동차 등록번호: `12가 3456`, `123가 4567`, 지역명이 붙은 옛 형식. 용도 기호(자가용, 영업용, 렌터카 등)로 `Usage()`를 제공합니다.
+- Driver's license number: 12 digits `region(2)-year(2)-serial(6)-check(2)`. Also accepts the old notation where the region is written in Hangul and normalizes it to digits. Format only.
+- Passport number: old type (1 letter + 8 digits) and next-generation passport (1 letter + 3 digits + 1 letter + 4 digits). Format only.
+- Vehicle registration number: `12가 3456`, `123가 4567`, and the old format with a region name attached. Provide `Usage()` based on the usage symbol (private, commercial, rental car, etc.).
 
-## 6. API 설계
+## 6. API design
 
-종류마다 같은 메서드 집합을 갖는 값으로 노출합니다.
+Each kind is exposed as a value with the same set of methods.
 
 ```go
 type Kind[T Number] interface {
     Valid(s string) bool
     Parse(s string) (T, error)
-    Mask(s string) string   // 형식이 틀려도 패닉하지 않고 가능한 만큼 가림
+    Mask(s string) string   // does not panic even if the format is wrong; masks as much as possible
 }
 
 type Number interface {
-    String() string  // 구분 기호 없는 정규형
-    Format() string  // 사람이 읽는 형식
+    String() string  // canonical form without separators
+    Format() string  // human-readable format
 }
 ```
 
-오류는 원인을 구분할 수 있게 합니다.
+Errors make the cause distinguishable.
 
 ```go
 var (
@@ -188,74 +190,74 @@ var (
 )
 ```
 
-`errors.Is`로 판별해 폼에서 "자릿수가 틀렸습니다"와 "번호를 다시 확인해 주세요"를 나눠 보여줄 수 있습니다.
+By checking with `errors.Is`, a form can show "The number of digits is wrong" and "Please check the number again" separately.
 
-정규화 규칙: 하이픈, 공백, 점을 지웁니다. 전각 숫자는 반각으로 바꿉니다. 그 외 문자가 있으면 `ErrChars`입니다.
+Normalization rules: remove hyphens, spaces and dots. Convert full-width digits to half-width. Any other character is `ErrChars`.
 
-`database/sql`의 `Scanner`/`Valuer`와 `encoding.TextMarshaler`를 번호 타입에 구현해, 구조체 필드 타입으로 바로 쓸 수 있게 합니다.
+Implement `Scanner`/`Valuer` from `database/sql` and `encoding.TextMarshaler` on the number types, so they can be used directly as struct field types.
 
-## 7. 개인정보
+## 7. Personal information
 
-이 패키지는 민감한 번호를 다루므로 설계에 포함합니다.
+This package handles sensitive numbers, so this is part of the design.
 
-- 번호 타입의 `String()`은 정규형을 돌려주지만, `fmt`의 `%v`와 `slog`로 찍힐 때는 **마스킹된 값**이 나오도록 `fmt.Formatter`와 `slog.LogValuer`를 구현합니다. 원문이 필요하면 `Reveal()`을 명시적으로 부릅니다. 실수로 로그에 남는 것을 막는 기본값입니다. 대상은 주민등록번호, 외국인등록번호, 운전면허번호, 여권번호입니다.
-- 패키지는 값을 저장하거나 전송하지 않습니다.
-- README에 고지: 주민등록번호는 개인정보 보호법상 법령에 근거가 있을 때만 처리할 수 있으므로, 이 검증기가 있다는 것이 수집해도 된다는 뜻이 아님을 적습니다. 조문 인용은 확인 후 넣습니다.
-- 테스트 벡터는 체크섬만 맞는 가짜 번호를 생성해 씁니다. 실제 번호를 저장소에 넣지 않습니다.
+- A number type's `String()` returns the canonical form, but `fmt.Formatter` and `slog.LogValuer` are implemented so that **the masked value** appears when printed with `fmt`'s `%v` and with `slog`. When the original is needed, call `Reveal()` explicitly. This is a default that prevents accidental leaks into logs. It applies to resident registration numbers, foreigner registration numbers, driver's license numbers and passport numbers.
+- The package does not store or transmit values.
+- Notice in the README: under the Personal Information Protection Act (개인정보 보호법), resident registration numbers may only be processed when there is a legal basis, so state that the existence of this validator does not mean it is fine to collect them. The article citation will be added after confirmation.
+- Test vectors use generated fake numbers that only pass the checksum. No real numbers go into the repository.
 
-## 8. 패키지 구조
+## 8. Package structure
 
 ```
-krid/                 본체. 표준 라이브러리만 사용
+krid/                 Core. Uses only the standard library
   brn.go crn.go rrn.go frn.go phone.go zip.go
   normalize.go mask.go errors.go
-krid/playground/      별도 go.mod. go-playground/validator 태그 등록과 한국어 오류 메시지
-krid/kridtest/        테스트용 유효 번호 생성기 (체크섬이 맞는 가짜 번호)
+krid/playground/      Separate go.mod. go-playground/validator tag registration and Korean error messages
+krid/kridtest/        Valid number generator for tests (fake numbers with correct checksums)
 ```
 
-`kridtest`는 이 패키지를 쓰는 서비스의 테스트 코드에서 픽스처를 만들 때 씁니다. 실제 번호를 테스트에 넣는 관행을 줄이는 용도입니다.
+`kridtest` is used to build fixtures in the test code of services that use this package. Its purpose is to reduce the practice of putting real numbers in tests.
 
-## 9. 테스트
+## 9. Testing
 
-| 층 | 방법 |
+| Layer | Method |
 |---|---|
-| 규칙 | 종류마다 유효·무효 벡터 테이블. 각 벡터에 어떤 규칙을 시험하는지 주석 |
-| 교차 검증 | 전자정부 표준프레임워크 `EgovNumberCheckUtil`의 판정과 무작위 입력 10만 건 비교 (개발용 스크립트) |
-| 속성 테스트 | `kridtest`가 만든 번호는 항상 `Valid`, 한 자리를 바꾸면 체크섬 종류는 항상 무효 |
-| 퍼징 | `Parse`와 `Mask`가 어떤 입력에도 패닉하지 않음 |
-| 벤치마크 | `Valid`가 할당 없이 동작 |
+| Rules | Valid/invalid vector tables for each kind. Each vector has a comment on which rule it tests |
+| Cross-validation | Compare verdicts with eGovFrame `EgovNumberCheckUtil` on 100,000 random inputs (development script) |
+| Property tests | Numbers produced by `kridtest` are always `Valid`; changing one digit always makes checksum kinds invalid |
+| Fuzzing | `Parse` and `Mask` do not panic on any input |
+| Benchmarks | `Valid` runs without allocation |
 
-## 10. 단계
+## 10. Phases
 
-| 단계 | 범위 | 완료 기준 |
+| Phase | Scope | Completion criteria |
 |---|---|---|
-| v0.1 | 사업자, 법인, 주민, 외국인, 전화, 우편번호. validator 연동. 마스킹 | 규칙마다 출처와 벡터. 커버리지 95% 이상 |
-| v0.2 | 운전면허, 여권, 자동차 번호. `kridtest` 생성기. SQL·JSON 인터페이스 | - |
-| v1.0 | API 고정. awesome-go와 go-playground/validator 문서의 커뮤니티 목록에 등록 신청 | 외부 사용자 피드백 반영 |
+| v0.1 | Business, corporate, resident, foreigner, phone and postal code numbers. validator integration. Masking | Source and vectors for every rule. Coverage 95% or higher |
+| v0.2 | Driver's license, passport and vehicle numbers. `kridtest` generator. SQL/JSON interfaces | - |
+| v1.0 | Freeze the API. Apply for listing on awesome-go and the community list in the go-playground/validator docs | Incorporate feedback from external users |
 
-v0.1은 주말 이틀 정도의 분량입니다.
+v0.1 is about two weekend days of work.
 
-## 11. 위험
+## 11. Risks
 
-| 위험 | 대응 |
+| Risk | Mitigation |
 |---|---|
-| 임팩트가 작음. 누구나 30분이면 짜는 코드라는 인식 | 차별점을 "정확성"에 둠: 2020년 이후 주민번호 처리, 테스트 벡터, 로그 마스킹 기본값. README 첫 화면에 흔한 구현의 버그 사례를 보여줌 |
-| 규칙이 틀리면 정상 사용자를 막음 | 모든 규칙에 출처. 불확실한 것은 느슨한 쪽을 기본으로 (체크섬 선택, 실존 미확인) |
-| 번호 체계 변경 (전화 대역, 여권 형식 등) | 대역표를 데이터 파일로 분리하고 변경 이력을 CHANGELOG에 기록 |
-| 주민번호 검증기를 배포하는 것 자체에 대한 우려 | 형식 검증만 하고 생성기는 `kridtest`로 분리해 테스트 용도임을 명시. 마스킹을 기본 동작으로 |
-| 이미 같은 것이 있을 수 있음 | 0절의 재확인을 먼저 수행 |
+| Small impact. Perception that anyone can write this code in 30 minutes | Base the differentiation on "correctness": handling post-2020 resident numbers, test vectors, log masking by default. Show examples of bugs in common implementations on the first screen of the README |
+| Wrong rules block legitimate users | A source for every rule. For uncertain cases, default to the lenient side (optional checksum, no existence check) |
+| Numbering scheme changes (phone ranges, passport format, etc.) | Separate the range tables into data files and record change history in the CHANGELOG |
+| Concerns about distributing a resident number validator at all | Do format validation only, and separate the generator into `kridtest`, stating that it is for testing. Masking as the default behavior |
+| The same thing may already exist | Do the re-check in section 0 first |
 
-## 12. 결정이 필요한 것
+## 12. Decisions needed
 
-1. 이름. `krid`(기본안), `krvalid`, `kokr`.
-2. 주민등록번호를 v0.1에 넣을지. 넣으면 쓸모가 커지지만 7절의 부담이 따라옵니다. 이 문서는 포함으로 두었습니다.
-3. validator 연동을 하위 모듈로 둘지 별도 저장소로 둘지. 하위 모듈을 권합니다.
-4. 로그 마스킹을 기본 동작으로 할지. 이 문서는 기본으로 두었지만, `%v`가 원문을 내지 않는 것은 놀라울 수 있습니다.
+1. Name. `krid` (default proposal), `krvalid`, `kokr`.
+2. Whether to include resident registration numbers in v0.1. Including them makes the package much more useful but brings the burden of section 7. This document includes them.
+3. Whether to put the validator integration in a submodule or a separate repository. A submodule is recommended.
+4. Whether to make log masking the default behavior. This document makes it the default, but `%v` not printing the original may be surprising.
 
-## 참고
+## References
 
-- YooGenie의 Go 검증 패키지 소개 — https://yoogenie.github.io/categories/%EC%98%A4%ED%94%88%EC%86%8C%EC%8A%A4/
+- Introduction to YooGenie's Go validation packages — https://yoogenie.github.io/categories/%EC%98%A4%ED%94%88%EC%86%8C%EC%8A%A4/
 - arkd0ng/go-utils/validation — https://pkg.go.dev/github.com/arkd0ng/go-utils/validation
-- 전자정부 표준프레임워크 번호유효성체크 — https://www.egovframe.go.kr/wiki/doku.php?id=egovframework:%EB%B2%88%ED%98%B8%EC%9C%A0%ED%9A%A8%EC%84%B1%EC%B2%B4%ED%81%AC
+- eGovFrame number validity check — https://www.egovframe.go.kr/wiki/doku.php?id=egovframework:%EB%B2%88%ED%98%B8%EC%9C%A0%ED%9A%A8%EC%84%B1%EC%B2%B4%ED%81%AC
 - django-korean-fields — https://github.com/bluedisk/django-korean-fields
 - go-playground/validator — https://github.com/go-playground/validator

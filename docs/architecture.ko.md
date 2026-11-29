@@ -2,7 +2,7 @@
 
 [English](architecture.md) | **한국어**
 
-krid가 어떻게 짜여 있는지, 왜 그렇게 짰는지를 적습니다. 사용법은 [README](../README.ko.md), 결정의 배경은 [설계 문서](krid-design.md)와 [구현 설계](krid-impl.md)에 있습니다.
+krid가 어떻게 짜여 있는지, 왜 그렇게 짰는지를 적습니다. 사용법은 [README](../README.ko.md), 결정의 배경은 [설계 문서](krid-design.ko.md)와 [구현 설계](krid-impl.ko.md)에 있습니다.
 
 ## 1. 원칙
 

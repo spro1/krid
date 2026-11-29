@@ -89,5 +89,9 @@ Go 1.22 이상이 필요합니다. `playground`는 validator v10.30.6을 따라 
 ## 문서
 
 - [아키텍처](docs/architecture.ko.md): 패키지 구조, 처리 흐름, 마스킹과 개인정보 설계, 테스트 전략
-- [설계 문서](docs/krid-design.md), [구현 설계](docs/krid-impl.md): 결정의 배경과 구현 중 바뀐 것
+- [설계 문서](docs/krid-design.ko.md), [구현 설계](docs/krid-impl.ko.md): 결정의 배경과 구현 중 바뀐 것
 - [CHANGELOG](CHANGELOG.md)
+
+## 라이선스
+
+MIT. [LICENSE](LICENSE)를 보세요.

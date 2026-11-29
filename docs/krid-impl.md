@@ -1,52 +1,54 @@
-# krid 구현 설계 (v0.1)
+# krid implementation design (v0.1)
 
-- 기준 문서: `krid-design.md` (2026-11-29 초안)
-- 범위: v0.1 (사업자, 법인, 주민, 외국인, 전화, 우편번호, validator 연동, 마스킹)
-- 이 문서는 설계 문서를 코드로 옮길 때 필요한 결정만 적습니다. 배경과 범위는 기준 문서를 따릅니다.
-- 2026-11-29 구현 완료 후 실제 코드에 맞춰 고침. 구현 중 바뀐 결정은 11절에 모았습니다.
+**English** | [한국어](krid-impl.ko.md)
 
-## 1. 기준 문서에서 바꾸는 것
+- Base document: `krid-design.md` (2026-11-29 draft)
+- Scope: v0.1 (business registration number (사업자등록번호), corporate registration number (법인등록번호), resident registration number (주민등록번호), foreigner registration number (외국인등록번호), phone, postal code, validator integration, masking)
+- This document records only the decisions needed to turn the design document into code. Background and scope follow the base document.
+- Revised on 2026-11-29 after implementation to match the actual code. Decisions that changed during implementation are collected in section 11.
 
-구현하려고 보니 그대로는 안 되는 곳이 세 군데 있습니다.
+## 1. Changes from the base document
 
-| # | 기준 문서 | 문제 | 이 설계의 결정 |
+Three places in the base document do not work as written once you try to implement them.
+
+| # | Base document | Problem | Decision in this design |
 |---|---|---|---|
-| 1 | 번호 타입에 `Format() string`과 `fmt.Formatter`를 둘 다 구현 (6절, 7절) | `fmt.Formatter`의 메서드가 `Format(fmt.State, rune)`이라 이름이 겹쳐 컴파일되지 않음 | `Format() string`을 유지하고 `fmt.Formatter`는 구현하지 않음. 마스킹은 아래 2번으로 해결 |
-| 2 | 민감 타입의 `String()`은 원문, `%v`는 마스킹 (7절) | `String()`과 `%s`의 결과가 다른 타입이 됨. 결정 4번이 걱정한 "놀라움"의 원인 | 민감 타입(주민, 외국인)은 `String()`도 마스킹된 값. 원문은 `Reveal()`. 나머지 타입은 `String()`이 정규형 |
-| 3 | `kridtest`는 v0.2 (10절) | v0.1의 속성 테스트가 유효 번호 생성기를 필요로 함 | 생성기를 v0.1에 넣음. 파일 하나 분량 |
+| 1 | Number types implement both `Format() string` and `fmt.Formatter` (sections 6, 7) | The `fmt.Formatter` method is `Format(fmt.State, rune)`, so the names collide and it does not compile | Keep `Format() string` and do not implement `fmt.Formatter`. Masking is solved by item 2 below |
+| 2 | For sensitive types, `String()` returns the raw value and `%v` is masked (section 7) | `String()` and `%s` give different results for the same type. This is the source of the "surprise" that decision 4 worried about | For sensitive types (resident, foreigner), `String()` also returns the masked value. The raw value comes from `Reveal()`. For the other types, `String()` is the canonical form |
+| 3 | `kridtest` is v0.2 (section 10) | v0.1 property tests need a valid-number generator | Put the generator in v0.1. It is one file |
 
-2번의 결과로 `Number` 인터페이스의 `String()` 뜻이 타입마다 달라집니다. 그래서 `Kind[T Number]`와 `Number` 인터페이스는 코드에 두지 않습니다. 이 인터페이스를 받는 코드가 패키지 안에 없고, 메서드 이름만 맞추면 사용 모습(3절)은 그대로입니다.
+As a result of item 2, the meaning of `String()` in the `Number` interface differs by type. So `Kind[T Number]` and the `Number` interface are not in the code. No code in the package takes this interface, and as long as the method names match, usage (section 3) stays the same.
 
-## 2. 모듈과 파일
+## 2. Modules and files
 
 ```
-krid/                      module github.com/spro1/krid   (go 1.22, 표준 라이브러리만)
-  errors.go                센티널 오류 6개
-  digits.go                digits 타입, normalize, maskDigits
-  brn.go  crn.go           사업자, 법인
-  rrn.go                   주민 + 외국인 (구조가 같아 한 파일)
-  phone.go  phone_table.go 전화 판정, 대역표
+krid/                      module github.com/spro1/krid   (go 1.22, standard library only)
+  errors.go                6 sentinel errors
+  digits.go                digits type, normalize, maskDigits
+  brn.go  crn.go           business, corporate
+  rrn.go                   resident + foreigner (same structure, one file)
+  phone.go  phone_table.go phone checks, number range table
   zip.go
-  internal/checksum/       체크섬 계산 4종. krid와 kridtest가 같이 씀
-  kridtest/                유효한 가짜 번호 생성기
+  internal/checksum/       4 checksum calculations. Shared by krid and kridtest
+  kridtest/                generator of valid fake numbers
   playground/              module github.com/spro1/krid/playground  (package kridpg)
     go.mod                 require: krid, go-playground/validator/v10
-    register.go            태그 등록
-    translate.go           한국어 메시지
+    register.go            tag registration
+    translate.go           Korean messages
 ```
 
-- Go 1.22가 하한입니다. `log/slog`와 `kridtest`의 `math/rand/v2` 때문입니다. `playground`는 validator v10.30.6이 요구해 go 1.26입니다.
-- 대역표는 "데이터 파일로 분리"(11절)를 Go 테이블 리터럴 파일 하나(`phone_table.go`)로 구현합니다. `embed`와 파서를 따로 두지 않습니다. 변경 이력은 CHANGELOG에 적습니다.
-- 하위 모듈은 `playground/v0.1.0` 형식으로 따로 태그합니다. `go.work`는 공개 전인 krid를 원격에서 받으려다 실패해서 쓰지 않습니다. 대신 `playground/go.mod`에 `replace github.com/spro1/krid => ../`를 두고, krid v0.1.0 공개 후 태그 전에 지웁니다.
+- Go 1.22 is the minimum, because of `log/slog` and `math/rand/v2` in `kridtest`. `playground` is go 1.26 because validator v10.30.6 requires it.
+- The number range table's "split into a data file" (section 11) is implemented as a single Go table literal file (`phone_table.go`). There is no separate `embed` or parser. Change history goes in the CHANGELOG.
+- The submodule is tagged separately in the form `playground/v0.1.0`. `go.work` is not used because it tried to fetch the unpublished krid from the remote and failed. Instead, `playground/go.mod` has `replace github.com/spro1/krid => ../`, which is removed after krid v0.1.0 is published and before tagging.
 
-## 3. 핵심 타입
+## 3. Core types
 
-### 3.1 값 표현
+### 3.1 Value representation
 
 ```go
-// ASCII 숫자만 담는 고정 크기 값. 제로값은 빈 번호.
+// Fixed-size value holding ASCII digits only. The zero value is an empty number.
 type digits struct {
-    b [16]byte // 전화번호가 +82 포함 14자리까지 들어오므로 13보다 크게
+    b [16]byte // Larger than 13 because phone numbers can arrive with +82 at up to 14 digits
     n uint8
 }
 
@@ -58,9 +60,9 @@ type PhoneNo    struct{ d digits; kind PhoneKind }
 type ZipCode    struct{ d digits }
 ```
 
-배열로 두는 이유: `Parse`와 `Valid`가 힙 할당 없이 끝나고(9절 벤치마크 조건), 값끼리 `==` 비교와 맵 키 사용이 됩니다.
+Why an array: `Parse` and `Valid` finish without heap allocation (the benchmark condition in section 9), and values can be compared with `==` and used as map keys.
 
-### 3.2 규칙 값
+### 3.2 Rule values
 
 ```go
 type BRNRule   struct{}
@@ -80,175 +82,175 @@ var (
     Zip    ZipRule
 )
 
-func (r RRNRule) Strict() RRNRule        // 체크섬까지 확인
+func (r RRNRule) Strict() RRNRule        // also checks the checksum
 func (r FRNRule) Strict() FRNRule
-func (r PhoneRule) AllowLegacy() PhoneRule // 011, 016~019 허용
+func (r PhoneRule) AllowLegacy() PhoneRule // allows 011, 016–019
 ```
 
-규칙 타입을 공개하는 이유는 하나입니다. 비공개 타입의 메서드는 pkg.go.dev 문서에 나오지 않습니다.
+There is one reason to export the rule types: methods of unexported types do not appear in the pkg.go.dev documentation.
 
-각 규칙의 메서드:
+Methods of each rule:
 
-| 메서드 | BRN | CRN | RRN | FRN | Phone/Mobile | Zip |
+| Method | BRN | CRN | RRN | FRN | Phone/Mobile | Zip |
 |---|---|---|---|---|---|---|
 | `Valid(s) bool` | O | O | O | O | O | O |
 | `Parse(s) (T, error)` | O | O | O | O | O | O |
-| `Mask(s) string` | O | O | O | O | O | 없음 |
+| `Mask(s) string` | O | O | O | O | O | None |
 
-`Valid`는 `_, err := r.Parse(s); return err == nil` 한 줄입니다.
+`Valid` is the one line `_, err := r.Parse(s); return err == nil`.
 
-### 3.3 번호 타입의 메서드
+### 3.3 Methods of number types
 
-| 메서드 | 일반 타입 (BizNo, CorpNo, PhoneNo, ZipCode) | 민감 타입 (ResidentNo, ForeignNo) |
+| Method | Regular types (BizNo, CorpNo, PhoneNo, ZipCode) | Sensitive types (ResidentNo, ForeignNo) |
 |---|---|---|
-| `String()` | 정규형 `1208147521` | 마스킹 `9001011******` |
-| `Format()` | `120-81-47521` | `900101-1234567` (원문. 명시적으로 부른 것) |
-| `Reveal()` | 없음 | 정규형 원문 |
-| `GoString()` | 없음 | 마스킹. `%#v` 대비 |
-| `LogValue()` | 없음 | 마스킹. `slog` 대비 |
-| `MarshalText` / `UnmarshalText` | 정규형 | 정규형 원문 (JSON 왕복에 필요) |
+| `String()` | Canonical form `1208147521` | Masked `9001011******` |
+| `Format()` | `120-81-47521` | `900101-1234567` (raw value. Called explicitly) |
+| `Reveal()` | None | Canonical raw value |
+| `GoString()` | None | Masked. Covers `%#v` |
+| `LogValue()` | None | Masked. Covers `slog` |
+| `MarshalText` / `UnmarshalText` | Canonical form | Canonical raw value (needed for JSON round trips) |
 | `IsZero()` | O | O |
 
-추가 접근자:
+Additional accessors:
 
-- `BizNo.Kind() BizKind`: 가운데 두 자리로 개인 과세, 개인 면세, 영리법인 본점, 영리법인 지점, 비영리법인, 국가·지자체, 외국법인, 기타. 표에 없는 코드는 `BizUnknown`을 돌려주고 **검증은 통과시킵니다**.
-- `ResidentNo.Birth() time.Time`, `ResidentNo.Female() bool`. `ForeignNo`도 같습니다.
-- `PhoneNo.Kind() PhoneKind`, `PhoneNo.E164() (string, error)`. 대표번호는 `ErrPrefix`.
+- `BizNo.Kind() BizKind`: from the middle two digits: individual taxable, individual tax-exempt, for-profit corporation head office, for-profit corporation branch, non-profit corporation, national/local government, foreign corporation, other. A code not in the table returns `BizUnknown` and **still passes validation**.
+- `ResidentNo.Birth() time.Time`, `ResidentNo.Female() bool`. `ForeignNo` has the same.
+- `PhoneNo.Kind() PhoneKind`, `PhoneNo.E164() (string, error)`. Representative numbers return `ErrPrefix`.
 
-`Scanner`/`Valuer`는 기준 문서 10절대로 v0.2입니다.
+`Scanner`/`Valuer` are v0.2, as in section 10 of the base document.
 
-### 3.4 마스킹이 막지 못하는 경로
+### 3.4 Paths masking does not block
 
-README에 그대로 적습니다.
+These go into the README as written.
 
-- 민감 타입을 필드로 가진 구조체를 `json.Marshal`하거나 `slog`의 JSON 핸들러에 구조체째 넘기면 원문이 나옵니다. `MarshalText`가 원문을 내야 JSON 왕복이 되기 때문입니다. `LogValue`는 값이 속성으로 직접 들어갈 때만 적용됩니다.
-- `%d`처럼 문자열용이 아닌 서식 동사와, 소문자(비공개) 필드에 담긴 값의 `%v`는 `String()`을 거치지 않고 내부 바이트 배열을 찍습니다. `fmt.Formatter`를 구현하면 막을 수 있지만 1절 1번의 이름 충돌 때문에 넣지 않았습니다.
-- 대신 주민·외국인등록번호는 내부에 고정 키로 XOR한 값을 저장합니다(`rrn.go`의 `scramble`). 찍혀도 숫자나 숫자의 ASCII 코드가 보이지 않습니다. `==` 비교와 할당 0은 그대로입니다. 실수로 로그에 남는 것을 막는 장치일 뿐 암호화는 아닙니다.
+- If you `json.Marshal` a struct that has a sensitive type as a field, or pass the whole struct to `slog`'s JSON handler, the raw value comes out. This is because `MarshalText` must emit the raw value for JSON round trips to work. `LogValue` applies only when the value goes directly into an attribute.
+- Non-string format verbs such as `%d`, and `%v` on a value held in a lowercase (unexported) field, print the internal byte array without going through `String()`. Implementing `fmt.Formatter` would block this, but it was left out because of the name collision in section 1, item 1.
+- Instead, resident and foreigner registration numbers are stored internally XORed with a fixed key (`scramble` in `rrn.go`). If printed, neither the digits nor their ASCII codes are visible. `==` comparison and zero allocations are unchanged. This only guards against accidentally ending up in logs; it is not encryption.
 
-## 4. 공통 처리
+## 4. Common processing
 
-### 4.1 정규화
+### 4.1 Normalization
 
 ```go
-// s에서 숫자만 뽑아 digits로 돌려준다. max를 넘으면 ErrLength.
+// Extracts only the digits from s and returns them as digits. ErrLength if longer than max.
 func normalize(s string, max int, extra string) (digits, error)
 ```
 
-- 룬 단위로 한 번 순회합니다.
-- `0`~`9`는 그대로, 전각 `０`~`９`(U+FF10~FF19)는 반각으로 바꿔 담습니다.
-- `-`, 공백, `.`은 건너뜁니다. `extra`에 든 문자도 건너뜁니다. 전화번호만 `"()+"`를 넘깁니다.
-- 그 외 문자는 `ErrChars`.
+- Iterates once, rune by rune.
+- `0`–`9` are kept as is; full-width `０`–`９` (U+FF10–FF19) are converted to half-width.
+- `-`, spaces and `.` are skipped. Characters in `extra` are also skipped. Only phone numbers pass `"()+"`.
+- Any other character is `ErrChars`.
 
-전화번호는 기준 문서 5.5절의 "숫자만 남긴다"를 따르되, 영문자 같은 엉뚱한 문자는 다른 종류와 똑같이 `ErrChars`로 거부합니다. `+`는 맨 앞에서만 허용합니다.
+Phone numbers follow "keep only the digits" from section 5.5 of the base document, but stray characters such as letters are rejected with `ErrChars`, the same as for the other kinds. `+` is allowed only at the start.
 
-### 4.2 오류 순서
+### 4.2 Error order
 
-오류는 센티널을 감싸지 않고 그대로 돌려줍니다(할당 없음). 여러 규칙을 어긴 입력은 아래 순서에서 먼저 걸린 것을 돌려줍니다.
+Errors are returned as sentinels without wrapping (no allocation). For input that breaks several rules, the first one hit in the order below is returned.
 
 1. `ErrChars`
-2. `ErrLength` (우편번호 6자리는 `ErrLegacyZip`)
-3. `ErrPrefix` (전화 접두와 국번 첫 자리, 주민·외국인 7번째 자리, 사업자번호 구성 범위, 전부 0인 법인번호)
+2. `ErrLength` (`ErrLegacyZip` for a 6-digit postal code)
+3. `ErrPrefix` (phone prefix and first digit of the exchange, 7th digit of resident/foreigner numbers, business number component ranges, all-zero corporate number)
 4. `ErrDate`
 5. `ErrChecksum`
 
-전부 0인 번호(`000-00-00000`)는 사업자·법인 체크섬을 통과하므로 따로 거부합니다. 폼의 자리 채움 값으로 흔히 들어옵니다. 사업자번호는 python-stdnum과 같이 세무서 코드 101 이상, 구분 코드 00 아님, 일련번호 0000 아님도 확인하며, 전부 0인 번호는 여기서 걸립니다.
+An all-zero number (`000-00-00000`) passes the business and corporate checksums, so it is rejected separately. It often arrives as a form placeholder value. Like python-stdnum, business registration numbers are also checked for a tax office code (세무서 코드) of 101 or higher, a type code other than 00, and a serial number other than 0000; all-zero numbers are caught here.
 
-### 4.3 마스킹
+### 4.3 Masking
 
 ```go
-// s의 형식(하이픈, 공백)은 두고, 숫자 중 from번째(음수면 끝에서)부터 마지막 keepTail개 앞까지를 '*'로 바꾼다.
-// 숫자 판정은 unicode.IsDigit: normalize가 받는 것보다 넓게 잡아 어떤 숫자도 새지 않게 한다.
+// Keeps the format of s (hyphens, spaces) and replaces the digits from the from-th (counting from the end if negative) up to before the last keepTail with '*'.
+// Digits are detected with unicode.IsDigit: wider than what normalize accepts, so no digit leaks.
 func maskDigits(s string, from, keepTail int) string
 ```
 
-| 종류 | 가리는 숫자 위치 | 결과 |
+| Kind | Masked digit positions | Result |
 |---|---|---|
-| RRN, FRN | 8번째부터 끝 | `900101-1******` |
-| BRN | 6번째부터 끝 | `120-81-*****` |
-| CRN | 7번째부터 끝 | `110111-*******` |
-| Phone, Mobile | 가운데 국번 | `010-****-6789` |
-| 대표번호, 해석 못 한 전화번호 | 뒤 4자리를 뺀 전부 | `****-1234` |
+| RRN, FRN | 8th to end | `900101-1******` |
+| BRN | 6th to end | `120-81-*****` |
+| CRN | 7th to end | `110111-*******` |
+| Phone, Mobile | middle exchange | `010-****-6789` |
+| Representative numbers, unparsable phone numbers | all but the last 4 | `****-1234` |
 
-모든 규칙이 앞에서부터 고정된 위치를 씁니다. 처음에는 사업자·법인번호를 "뒤 n자리"로 가렸는데, 숫자가 더 붙은 입력(`120-81-47521-99`)에서 가릴 창이 밀려 숨겨야 할 숫자가 드러났습니다. 앞 기준이면 긴 입력일수록 더 많이 가립니다.
+Every rule uses a fixed position counted from the front. At first, business and corporate numbers were masked as "last n digits", but with input that had extra digits appended (`120-81-47521-99`) the masking window shifted and digits that should be hidden were exposed. Counting from the front, longer input gets more masking.
 
-`Mask`는 검증하지 않고 입력 문자열을 그대로 훑습니다. 자릿수가 틀리거나 다른 문자가 섞여도 패닉하지 않습니다. 전화번호는 `Parse`가 실패하면 국번 위치를 알 수 없어 뒤 4자리만 남깁니다. 대표번호도 같은 규칙을 씁니다. 다르게 두면 `Phone.Mask`와 `Mobile.Mask`의 결과를 합쳐 번호 전체를 알 수 있었습니다.
+`Mask` does not validate; it scans the input string as is. It does not panic if the digit count is wrong or other characters are mixed in. For phone numbers, if `Parse` fails the exchange position is unknown, so only the last 4 digits are kept. Representative numbers use the same rule. Had they been different, combining the results of `Phone.Mask` and `Mobile.Mask` would have revealed the whole number.
 
-## 5. 종류별 판정
+## 5. Checks by kind
 
-체크섬 계산은 `internal/checksum`에 둡니다. 입력은 숫자 바이트, 출력은 기대하는 검증 숫자입니다.
+Checksum calculation lives in `internal/checksum`. Input is digit bytes; output is the expected check digit.
 
-| 종류 | 계산 | 확신 정도 |
+| Kind | Calculation | Confidence |
 |---|---|---|
-| BRN | 앞 9자리 × `1 3 7 1 3 7 1 3 5`의 합 + `(9번째 자리 × 5) / 10`. 검증 숫자 = `(10 - 합 % 10) % 10` | 공개된 번호 3건으로 손 계산 확인 |
-| CRN | 앞 12자리 × `1 2` 반복의 합. 검증 숫자 = `(10 - 합 % 10) % 10` | 공개된 번호 1건으로 손 계산 확인 |
-| RRN | 앞 12자리 × `2 3 4 5 6 7 8 9 2 3 4 5`의 합. 검증 숫자 = `(11 - 합 % 11) % 10` | 널리 알려진 공식 |
-| FRN | RRN과 같은 합. 검증 숫자 = `((11 - 합 % 11) % 10 + 2) % 10` | 확인 |
+| BRN | Sum of the first 9 digits × `1 3 7 1 3 7 1 3 5` + `(9th digit × 5) / 10`. Check digit = `(10 - sum % 10) % 10` | Verified by hand with 3 published numbers |
+| CRN | Sum of the first 12 digits × repeating `1 2`. Check digit = `(10 - sum % 10) % 10` | Verified by hand with 1 published number |
+| RRN | Sum of the first 12 digits × `2 3 4 5 6 7 8 9 2 3 4 5`. Check digit = `(11 - sum % 11) % 10` | Widely known formula |
+| FRN | Same sum as RRN. Check digit = `((11 - sum % 11) % 10 + 2) % 10` | Verified |
 
-네 공식 모두 전자정부 `EgovNumberCheckUtil`의 로직을 Go로 옮긴 `internal/checksum/egov_test.go`와 종류마다 무작위 입력 10만 건으로 비교해 일치합니다. 전자정부는 외국인등록번호의 세기를 생년 첫 자리로 정하지만, krid는 주민번호처럼 7번째 자리로 정합니다.
+All four formulas match `internal/checksum/egov_test.go`, a Go port of the logic in eGovFrame (전자정부 표준프레임워크) `EgovNumberCheckUtil`, when compared on 100,000 random inputs per kind. eGovFrame determines the century of a foreigner registration number from the first digit of the birth year, but krid determines it from the 7th digit, as with resident registration numbers.
 
-체크섬이 잡지 못하는 한 자리 오류가 있습니다. CRN은 가중치 2인 자리를 5만큼 바꾸면, RRN·FRN은 합의 나머지가 0과 10일 때 검증 숫자가 같습니다. 알고리즘 자체의 성질이라 속성 테스트는 이 경우를 빼고 검사합니다.
+There are single-digit errors the checksum cannot catch. For CRN, changing a weight-2 digit by 5; for RRN and FRN, when the remainder of the sum is 0 versus 10, the check digit is the same. This is a property of the algorithm itself, so property tests exclude these cases.
 
-### 5.1 주민·외국인 7번째 자리
+### 5.1 7th digit of resident and foreigner numbers
 
-| 값 | 세기 | 대상 | 받는 규칙 |
+| Value | Century | Holder | Accepting rule |
 |---|---|---|---|
-| 1, 2 | 1900 | 내국인 | RRN |
-| 3, 4 | 2000 | 내국인 | RRN |
-| 9, 0 | 1800 | 내국인 | RRN |
-| 5, 6 | 1900 | 외국인 | FRN |
-| 7, 8 | 2000 | 외국인 | FRN |
+| 1, 2 | 1900 | Korean national | RRN |
+| 3, 4 | 2000 | Korean national | RRN |
+| 9, 0 | 1800 | Korean national | RRN |
+| 5, 6 | 1900 | Foreigner | FRN |
+| 7, 8 | 2000 | Foreigner | FRN |
 
-홀수는 남성, 짝수는 여성입니다(0은 여성). 날짜는 세기를 붙인 뒤 월별 일수와 윤년으로 확인합니다. 미래 날짜는 거부하지 않습니다. 시계에 의존하면 테스트와 판정이 흔들립니다.
+Odd is male, even is female (0 is female). The date is checked against days per month and leap years after applying the century. Future dates are not rejected; depending on the clock would make tests and results unstable.
 
-전자정부 구현의 외국인등록번호 추가 조건(8~9번째 자리 짝수, 12번째 자리 6~9)은 넣지 않습니다. 2020년 10월 이후 발급분에는 맞지 않을 수 있고, 기준 문서의 "불확실하면 느슨하게" 원칙을 따릅니다.
+The extra conditions for foreigner registration numbers in the eGovFrame implementation (8th–9th digits even, 12th digit 6–9) are not included. They may not hold for numbers issued after October 2020, and this follows the base document's "when unsure, be lenient" principle.
 
-### 5.2 전화번호
+### 5.2 Phone numbers
 
-판정 순서:
+Check order:
 
 1. `normalize(s, 15, "()+")`.
-2. 숫자가 `82`로 시작하면 떼어냅니다. 남은 숫자가 `0`으로 시작하지 않으면 `0`을 붙입니다(`+82 10…`과 `+82 010…` 둘 다 받음). 국내 번호는 `0`이나 `1`로 시작하므로 `82` 접두와 헷갈리지 않습니다. 배열 뒤에 남은 바이트는 지워 `==` 비교가 맞게 합니다.
-3. 숫자가 0개이거나 12자리를 넘으면 `ErrLength`.
-4. 입력이 `+`로 시작했는데 `82`가 아니면 `ErrPrefix`.
-5. `phone_table.go`의 표에서 접두로 찾습니다. 없으면 `ErrPrefix`, 자릿수가 범위 밖이면 `ErrLength`.
-6. 010, 070, 지역번호는 접두 다음 자리(국번 첫 자리)가 2–9여야 합니다. 아니면 `ErrPrefix`. 050, 080은 세칙 제7조④가 0과 1을 허용하므로 보지 않습니다.
-7. 구 식별번호(011, 016–019)는 `AllowLegacy()`일 때만 받습니다. 2021년 2G 종료로 모두 없어졌기 때문입니다. `Phone`도 같습니다. 저장 데이터를 읽는 `UnmarshalText`만 허용합니다.
-8. `Mobile`은 종류가 휴대전화가 아니면 `ErrPrefix`.
+2. If the digits start with `82`, strip it. If the remaining digits do not start with `0`, prepend `0` (accepts both `+82 10…` and `+82 010…`). Domestic numbers start with `0` or `1`, so they are not confused with an `82` prefix. Leftover bytes at the end of the array are cleared so `==` comparison works.
+3. If there are 0 digits or more than 12, `ErrLength`.
+4. If the input started with `+` but not `82`, `ErrPrefix`.
+5. Look up the prefix in the table in `phone_table.go`. If not found, `ErrPrefix`; if the digit count is out of range, `ErrLength`.
+6. For 010, 070 and area codes, the digit after the prefix (first digit of the exchange) must be 2–9. Otherwise `ErrPrefix`. 050 and 080 are not checked because Article 7(4) of the Rules allows 0 and 1.
+7. Old identification numbers (011, 016–019) are accepted only with `AllowLegacy()`, because they were all retired with the 2G shutdown in 2021. `Phone` is the same. Only `UnmarshalText`, which reads stored data, allows them.
+8. `Mobile` returns `ErrPrefix` if the kind is not mobile.
 
-대역표는 과기정통부 「전기통신번호관리세칙」(고시 제2021-93호)과 대조했습니다: 지역번호 목록(제7조③), `010-ABYY-YYYY`·`070-ABYY-YYYY`의 A=2–9(제20조④⑤), 대표번호 15YY·16YY·18YY(제11조). 050·080의 전체 자릿수는 세칙에 없어 관행을 따릅니다.
+The number range table was checked against the MSIT Telecommunications Numbering Management Rules (과기정통부 「전기통신번호관리세칙」) (Notice No. 2021-93 (고시 제2021-93호)): the area code list (Article 7(3)), A=2–9 in `010-ABYY-YYYY` and `070-ABYY-YYYY` (Article 20(4) and (5)), and representative numbers 15YY, 16YY, 18YY (Article 11). The total digit counts for 050 and 080 are not in the Rules, so common practice is followed.
 
 ```go
 var phoneTable = []struct {
     prefix   string
     kind     PhoneKind
     min, max uint8
-    split    uint8 // Format의 첫 묶음 자릿수
-    exch     bool  // 국번 첫 자리 2–9 확인
+    split    uint8 // digit count of the first group in Format
+    exch     bool  // check exchange first digit 2–9
 }{
     {"010", KindMobile, 11, 11, 3, true},
-    {"011", KindLegacyMobile, 10, 11, 3, false}, // 016, 017, 018, 019 같음
+    {"011", KindLegacyMobile, 10, 11, 3, false}, // same for 016, 017, 018, 019
     {"02", KindLandline, 9, 10, 2, true},
-    {"031", KindLandline, 10, 11, 3, true},      // 032, 033, 041~044, 051~055, 061~064 같음
+    {"031", KindLandline, 10, 11, 3, true},      // same for 032, 033, 041–044, 051–055, 061–064
     {"070", KindVoIP, 11, 11, 3, true},
     {"050", KindVirtual, 11, 12, 4, false},
     {"080", KindTollFree, 10, 11, 3, false},
-    {"15", KindRepresentative, 8, 8, 4, false},  // 16, 18 같음
+    {"15", KindRepresentative, 8, 8, 4, false},  // same for 16, 18
 }
 ```
 
-`Format()`의 끊는 자리:
+Break points in `Format()`:
 
-| 종류 | 규칙 | 예 |
+| Kind | Rule | Example |
 |---|---|---|
-| 대표번호 | 4-4 | `1588-1234` |
-| 050x | 4-(나머지)-4 | `0507-1234-5678` |
-| 그 외 | 접두-(나머지)-4 | `02-312-4567`, `010-2345-6789` |
+| Representative number | 4-4 | `1588-1234` |
+| 050x | 4-(rest)-4 | `0507-1234-5678` |
+| Others | prefix-(rest)-4 | `02-312-4567`, `010-2345-6789` |
 
-### 5.3 우편번호
+### 5.3 Postal codes
 
-숫자 5자리면 통과, 6자리면 `ErrLegacyZip`, 나머지는 `ErrLength`. `Format()`은 `String()`과 같습니다.
+5 digits passes, 6 digits is `ErrLegacyZip`, anything else is `ErrLength`. `Format()` is the same as `String()`.
 
-## 6. validator 연동 (`playground`)
+## 6. validator integration (`playground`)
 
 ```go
 package kridpg
@@ -257,7 +259,7 @@ func Register(v *validator.Validate) error
 func RegisterTranslations(v *validator.Validate, t ut.Translator) error
 ```
 
-| 태그 | 규칙 |
+| Tag | Rule |
 |---|---|
 | `kr_brn` | `krid.BRN` |
 | `kr_crn` | `krid.CRN` |
@@ -267,10 +269,10 @@ func RegisterTranslations(v *validator.Validate, t ut.Translator) error
 | `kr_phone` | `krid.Phone` |
 | `kr_zip` | `krid.Zip` |
 
-- 구현은 `map[string]func(string) bool` 하나를 돌며 `RegisterValidation`을 부르는 것이 전부입니다.
-- 필드가 문자열이 아니면 `false`.
-- 빈 문자열은 `false`입니다. 선택 항목은 validator의 관례대로 `omitempty,kr_brn`으로 씁니다.
-- 한국어 메시지는 validator가 이미 의존하는 `universal-translator`를 씁니다. 새 의존성은 없습니다. 태그마다 문장 하나씩입니다("{0}은(는) 올바른 사업자등록번호가 아닙니다").
+- The whole implementation is a loop over one `map[string]func(string) bool` that calls `RegisterValidation`.
+- If the field is not a string, `false`.
+- An empty string is `false`. Optional fields use validator's convention, `omitempty,kr_brn`.
+- Korean messages use `universal-translator`, which validator already depends on. No new dependency. One sentence per tag ("{0}은(는) 올바른 사업자등록번호가 아닙니다", "{0} is not a valid business registration number").
 
 ## 7. `kridtest`
 
@@ -279,87 +281,87 @@ package kridtest
 
 func BRN(r *rand.Rand) string
 func CRN(r *rand.Rand) string
-func RRN(r *rand.Rand) string    // 체크섬까지 맞음. Strict 통과
+func RRN(r *rand.Rand) string    // checksum correct too. Passes Strict
 func FRN(r *rand.Rand) string
-func Mobile(r *rand.Rand) string // 010 + 8자리
+func Mobile(r *rand.Rand) string // 010 + 8 digits
 ```
 
-`*rand.Rand`를 받아 테스트가 시드로 재현되게 합니다. 무작위 자리를 채우고 `internal/checksum`으로 마지막 자리를 붙입니다. 패키지 문서 첫 줄에 "테스트 픽스처용이며 생성된 번호는 실존 여부와 무관"이라고 적습니다.
+Taking a `*rand.Rand` makes tests reproducible by seed. Random digits are filled in and the last digit is appended with `internal/checksum`. The first line of the package documentation says "for test fixtures; generated numbers have nothing to do with whether such a number exists".
 
-## 8. 테스트
+## 8. Tests
 
-| 파일 | 내용 |
+| File | Contents |
 |---|---|
-| `*_test.go` (종류별) | 유효·무효 벡터 테이블. 행마다 어떤 규칙을 시험하는지와 기대 오류 |
-| `prop_test.go` (`package krid_test`) | `kridtest` 번호는 항상 `Valid`. 체크섬 종류는 한 자리를 바꾸면 항상 무효 |
-| `fuzz_test.go` | `FuzzParse`, `FuzzMask`: 어떤 입력에도 패닉하지 않음. `Mask` 결과에 가려야 할 위치의 숫자가 남지 않음 |
-| `alloc_test.go` | `testing.AllocsPerRun`으로 종류마다 `Valid`의 할당이 0 |
-| `leak_test.go` | 민감 타입을 `%v`, `%s`, `%q`, `%#v`, `slog` 텍스트·JSON 핸들러로 찍은 결과에 원문 뒷자리가 없음 |
-| `playground/register_test.go` | 태그별 통과·실패 한 건씩, 비문자열 필드, 한국어 메시지 |
+| `*_test.go` (per kind) | Tables of valid and invalid vectors. Each row states which rule it tests and the expected error |
+| `prop_test.go` (`package krid_test`) | `kridtest` numbers are always `Valid`. For checksum kinds, changing one digit always makes it invalid |
+| `fuzz_test.go` | `FuzzParse`, `FuzzMask`: no panic on any input. No digits remain in the positions `Mask` should hide |
+| `alloc_test.go` | `testing.AllocsPerRun` shows 0 allocations for `Valid` for every kind |
+| `leak_test.go` | Printing sensitive types with `%v`, `%s`, `%q`, `%#v`, and the `slog` text and JSON handlers shows none of the trailing raw digits |
+| `playground/register_test.go` | One pass and one fail per tag, non-string fields, Korean messages |
 
-손으로 계산해 둔 시작 벡터:
+Starting vectors computed by hand:
 
-| 종류 | 값 | 기대 |
+| Kind | Value | Expected |
 |---|---|---|
-| BRN | `124-81-00998`, `220-81-62517`, `120-81-47521` (공개된 법인 번호) | 유효 |
+| BRN | `124-81-00998`, `220-81-62517`, `120-81-47521` (published corporate numbers) | Valid |
 | BRN | `120-81-47520` | `ErrChecksum` |
-| CRN | `130111-0006246` (공개된 법인 번호) | 유효 |
-| RRN | `900101-1234567` | 기본 유효, Strict는 `ErrChecksum` |
-| RRN | `900101-1234568` | Strict 유효 |
+| CRN | `130111-0006246` (published corporate number) | Valid |
+| RRN | `900101-1234567` | Valid by default, `ErrChecksum` with Strict |
+| RRN | `900101-1234568` | Valid with Strict |
 | RRN | `900230-1234567` | `ErrDate` |
-| RRN | `900101-5234567` | `ErrPrefix` (외국인 자리) |
-| FRN | `900101-5234561` | Strict 유효. 5절의 공식이 맞을 때만 |
+| RRN | `900101-5234567` | `ErrPrefix` (foreigner digit) |
+| FRN | `900101-5234561` | Valid with Strict. Only if the formula in section 5 is right |
 
-주민·외국인 벡터는 만들어 낸 번호입니다. 사업자·법인 벡터는 공시된 번호라 저장소에 넣어도 됩니다.
+The resident and foreigner vectors are made-up numbers. The business and corporate vectors are publicly disclosed numbers, so they can go in the repository.
 
-전자정부 구현과의 10만 건 교차 검증(9절)은 Java 실행 환경이 필요한 일회성 작업이라 v0.1 코드에 넣지 않습니다. 대신 FRN 공식은 전자정부 소스의 해당 메서드를 눈으로 대조하고, 그 소스에서 계산한 벡터 몇 건을 테이블에 추가합니다.
+The 100,000-case cross-check against the eGovFrame implementation (section 9) is a one-off task that needs a Java runtime, so it is not in the v0.1 code. Instead, the FRN formula is compared by eye against the corresponding method in the eGovFrame source, and a few vectors computed from that source are added to the table.
 
-CI는 GitHub Actions 한 파일로 두 모듈에서 `go vet ./...`과 `go test -race -cover ./...`을 돌립니다. 퍼징은 CI에서 시드 코퍼스만 실행합니다.
+CI is a single GitHub Actions file that runs `go vet ./...` and `go test -race -cover ./...` in both modules. Fuzzing in CI runs only the seed corpus.
 
-## 9. 구현 순서
+## 9. Implementation order
 
-| 순서 | 작업 | 끝났다는 기준 |
+| Step | Task | Done when |
 |---|---|---|
-| 0 | pkg.go.dev에서 `korea`, `korean`, `kr`, `brn`, `rrn` 재검색 (기준 문서 0절) | 같은 범위의 패키지가 없음을 확인 |
-| 1 | `errors.go`, `digits.go`와 테스트 | 정규화·마스킹 벡터 통과, 퍼징 통과 |
-| 2 | `internal/checksum`, `brn.go`, `crn.go` | 공개 번호 벡터 통과 |
-| 3 | `rrn.go` (주민 + 외국인) | 날짜·7번째 자리·Strict 벡터 통과, `leak_test.go` 통과 |
-| 4 | `phone.go`, `phone_table.go`, `zip.go` | 대역표의 행마다 최소·최대 자릿수 벡터 통과 |
-| 5 | `kridtest`, 속성 테스트, 할당 테스트 | 커버리지 95% 이상 |
-| 6 | `playground` 모듈 | 태그 9개 등록, 한국어 메시지 |
-| 7 | README (흔한 구현의 버그 사례, 3.4절의 한계, 개인정보 고지), CI, `v0.1.0` 태그 | - |
+| 0 | Re-search pkg.go.dev for `korea`, `korean`, `kr`, `brn`, `rrn` (base document section 0) | Confirmed there is no package with the same scope |
+| 1 | `errors.go`, `digits.go` and tests | Normalization and masking vectors pass, fuzzing passes |
+| 2 | `internal/checksum`, `brn.go`, `crn.go` | Published number vectors pass |
+| 3 | `rrn.go` (resident + foreigner) | Date, 7th digit and Strict vectors pass, `leak_test.go` passes |
+| 4 | `phone.go`, `phone_table.go`, `zip.go` | Min and max digit-count vectors pass for every row of the range table |
+| 5 | `kridtest`, property tests, allocation tests | Coverage 95% or higher |
+| 6 | `playground` module | 9 tags registered, Korean messages |
+| 7 | README (bug examples from common implementations, the limits in section 3.4, privacy notice), CI, `v0.1.0` tag | - |
 
-1~4가 첫째 날, 5~7이 둘째 날 분량입니다.
+Steps 1–4 are the first day's work, 5–7 the second day's.
 
-## 10. 코드 전에 확인할 것
+## 10. Things to check before coding
 
-> 2026-11-29 구현 후 확인 결과: FRN 공식은 전자정부 소스와 일치(10만 건 비교). 주민번호 개편은 2020년 10월 시행, 신규·변경 번호 대상으로 확인(외국인 적용 여부는 미확인). 사업자 구분 코드표와 전화 대역표는 공식 원문을 찾지 못해 미확인. 경쟁 재검색에서 Go로 한곳에 모은 패키지는 여전히 없음(`beautiful-store/validate-registration-number`는 주민·외국인만). 사업자등록번호에 python-stdnum의 구성 범위 확인을 추가함. 자세한 것은 README의 "출처와 한계".
+> Results checked after implementation on 2026-11-29: the FRN formula matches the eGovFrame source (100,000-case comparison). The resident registration number overhaul took effect in October 2020 and was confirmed to apply to new and changed numbers (whether it applies to foreigners is unconfirmed). The business type code table and the phone range table remain unconfirmed because the official source texts could not be found. A fresh competitor search still found no Go package that covers all of these in one place (`beautiful-store/validate-registration-number` covers only resident and foreigner numbers). The python-stdnum component range check was added for business registration numbers. Details are in the README's "Sources and limits".
 
-기준 문서가 "출처 확인 후"로 미뤄 둔 항목 중 v0.1을 막는 것만 추렸습니다. 아래는 이 설계에서도 확인하지 못했습니다.
+Of the items the base document deferred "until sources are confirmed", only those that block v0.1 are listed. The following were not confirmed in this design either.
 
-| 항목 | 틀렸을 때의 영향 | 확인할 곳 |
+| Item | Impact if wrong | Where to check |
 |---|---|---|
-| FRN 체크섬 공식 | `FRN.Strict()`가 정상 번호를 거부. 기본 모드는 영향 없음 | 전자정부 `EgovNumberCheckUtil` 소스 |
-| 2020년 10월 주민번호 개편의 시행일과 범위 (외국인등록번호 포함 여부) | 문서와 README의 설명이 틀림. 코드는 이미 느슨한 쪽이 기본이라 영향 없음 | 행정안전부 보도자료 |
-| 사업자번호 구분 코드표 | `Kind()`가 틀린 종류를 돌려줌. 검증 결과는 영향 없음 | 국세청 자료 |
-| 전화 대역표 (050x 자릿수, 대표번호 대역, 구 식별번호의 현재 상태) | 정상 번호를 거부하거나 없는 대역을 통과 | 과기정통부 전기통신번호관리세칙 |
-| 주민번호 처리 근거 조문 | README 고지 문구 | 개인정보 보호법 제24조의2 원문 |
+| FRN checksum formula | `FRN.Strict()` rejects valid numbers. No impact in default mode | eGovFrame `EgovNumberCheckUtil` source |
+| Effective date and scope of the October 2020 resident registration number overhaul (whether foreigner registration numbers are included) | The descriptions in the docs and README are wrong. No impact on code, which already defaults to the lenient side | Ministry of the Interior and Safety (행정안전부) press release |
+| Business number type code table | `Kind()` returns the wrong kind. No impact on validation results | National Tax Service (국세청) materials |
+| Phone range table (050x digit count, representative number ranges, current status of old identification numbers) | Rejects valid numbers or accepts nonexistent ranges | MSIT Telecommunications Numbering Management Rules |
+| Legal provision for handling resident registration numbers | README notice wording | Text of Article 24-2 of the Personal Information Protection Act (개인정보 보호법) |
 
-세 번째까지는 틀려도 기본 모드의 판정이 바뀌지 않도록 설계했습니다. 실제 사용자를 막을 수 있는 것은 전화 대역표 하나입니다.
+The first three are designed so that even if wrong, default-mode results do not change. The only one that could block real users is the phone range table.
 
-## 11. 구현 중 바뀐 것
+## 11. What changed during implementation
 
-| 항목 | 처음 설계 | 구현 | 이유 |
+| Item | Original design | Implementation | Reason |
 |---|---|---|---|
-| Go 하한 | 1.21 | 1.22 | `math/rand/v2` |
-| 하위 모듈 연결 | `go.work` | `replace ../` | 공개 전 모듈을 workspace 모드가 원격에서 찾음 |
-| `digits` 배열 | 13바이트 | 16바이트 | 전화번호 +82 입력 |
-| 사업자번호 | 체크섬 + 전부 0 거부 | 체크섬 + 구성 범위 | python-stdnum과 맞춤 |
-| 전화번호 | 접두와 자릿수 | 국번 첫 자리 2–9 추가 | 세칙 제7조②, 제20조④⑤ |
-| 사업자·법인 마스크 | 뒤 n자리 | 앞 n자리만 남김 | 긴 입력에서 숨긴 자리가 드러남 |
-| 대표번호 마스크 | 뒤 4자리 가림 | 뒤 4자리만 남김 | 규칙별 마스크를 합치면 번호 전체가 드러남 |
-| 주민·외국인 저장값 | 원문 | XOR로 뒤섞음 | 비공개 필드 출력 시 원문 노출 |
-| 마스크 숫자 판정 | ASCII, 전각 | 모든 유니코드 숫자 | 다른 문자 체계의 숫자가 그대로 보임 |
-| 속성 테스트 | 한 자리 바꾸면 항상 무효 | CRN ±5, RRN·FRN 제외 | 체크섬 알고리즘이 원래 못 잡음 |
-| 전자정부 교차 검증 | Java 실행 비교 | Go로 옮긴 로직과 비교 | 내려받은 코드 실행이 차단됨. 저장소에 회귀 테스트로 남음 |
-| `UnmarshalText` | 타입마다 작성 | 제네릭 함수 하나 | 같은 코드 6벌 |
+| Minimum Go | 1.21 | 1.22 | `math/rand/v2` |
+| Submodule linking | `go.work` | `replace ../` | Workspace mode looked up the unpublished module on the remote |
+| `digits` array | 13 bytes | 16 bytes | Phone input with +82 |
+| Business registration number | Checksum + all-zero rejection | Checksum + component ranges | Aligned with python-stdnum |
+| Phone numbers | Prefix and digit count | Added exchange first digit 2–9 | Article 7(2), Article 20(4) and (5) of the Rules |
+| Business/corporate mask | Last n digits | Keep only the first n digits | Hidden digits were exposed on long input |
+| Representative number mask | Mask the last 4 digits | Keep only the last 4 digits | Combining per-rule masks revealed the whole number |
+| Stored value of resident/foreigner numbers | Raw value | Scrambled with XOR | Raw value exposed when unexported fields are printed |
+| Mask digit detection | ASCII, full-width | All Unicode digits | Digits from other scripts were shown as is |
+| Property tests | Changing one digit always invalidates | Excludes CRN ±5, RRN and FRN | The checksum algorithms inherently cannot catch these |
+| eGovFrame cross-check | Run and compare in Java | Compare against logic ported to Go | Running downloaded code was blocked. Kept in the repository as a regression test |
+| `UnmarshalText` | Written per type | One generic function | Same code six times |

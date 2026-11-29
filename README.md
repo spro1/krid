@@ -89,5 +89,9 @@ Difference from eGovFrame: eGovFrame picks a foreigner number's century from the
 ## Documents
 
 - [Architecture](docs/architecture.md): package layout, processing flow, masking and privacy design, test strategy
-- [Design](docs/krid-design.md) and [implementation design](docs/krid-impl.md) (Korean): background of decisions and what changed during implementation
+- [Design](docs/krid-design.md) and [implementation design](docs/krid-impl.md): background of decisions and what changed during implementation
 - [CHANGELOG](CHANGELOG.md)
+
+## License
+
+MIT. See [LICENSE](LICENSE).

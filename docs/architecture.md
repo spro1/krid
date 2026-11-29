@@ -2,7 +2,7 @@
 
 **English** | [한국어](architecture.ko.md)
 
-How krid is put together and why. For usage see the [README](../README.md); for the background of decisions see the [design](krid-design.md) and [implementation design](krid-impl.md) documents (Korean).
+How krid is put together and why. For usage see the [README](../README.md); for the background of decisions see the [design](krid-design.md) and [implementation design](krid-impl.md) documents.
 
 ## 1. Principles
 
