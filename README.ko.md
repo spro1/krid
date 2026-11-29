@@ -2,6 +2,10 @@
 
 [English](README.md) | **한국어**
 
+[![test](https://github.com/spro1/krid/actions/workflows/test.yml/badge.svg)](https://github.com/spro1/krid/actions/workflows/test.yml)
+[![Go Reference](https://pkg.go.dev/badge/github.com/spro1/krid.svg)](https://pkg.go.dev/github.com/spro1/krid)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 한국 식별번호와 연락처 형식을 검증, 정규화, 마스킹하는 Go 패키지입니다. 본체는 표준 라이브러리만 쓰고 네트워크를 쓰지 않습니다. go-playground/validator 태그는 하위 모듈 `krid/playground`로 제공합니다.
 
 ```go

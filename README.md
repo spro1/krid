@@ -2,6 +2,10 @@
 
 **English** | [한국어](README.ko.md)
 
+[![test](https://github.com/spro1/krid/actions/workflows/test.yml/badge.svg)](https://github.com/spro1/krid/actions/workflows/test.yml)
+[![Go Reference](https://pkg.go.dev/badge/github.com/spro1/krid.svg)](https://pkg.go.dev/github.com/spro1/krid)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 A Go package that validates, normalizes and masks Korean identification numbers and contact formats. The core uses only the standard library and never touches the network. Tags for go-playground/validator are in the submodule `krid/playground`.
 
 ```go
