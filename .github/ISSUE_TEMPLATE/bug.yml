@@ -1,0 +1,37 @@
+name: Bug / wrong result
+description: krid rejects a valid number, accepts an invalid one, or misbehaves
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Never post a real number.** Make up a number with the same shape (same prefix, length, type digit).
+        **실제 번호를 절대 올리지 마세요.** 같은 모양의 가짜 번호를 만들어 주세요.
+  - type: input
+    id: call
+    attributes:
+      label: Call and input
+      placeholder: krid.Phone.Parse("010-2345-6789")
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual result
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Source for the rule (link to an official document, if any)
+  - type: input
+    id: version
+    attributes:
+      label: krid version and Go version
+      placeholder: v0.1.0, go1.26
+  - type: checkboxes
+    id: fake
+    attributes:
+      label: Confirmation
+      options:
+        - label: The numbers above are made up, not a real person's or business's.
+          required: true

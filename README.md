@@ -241,6 +241,8 @@ go vet ./... && go test -race ./...
 cd kridpg && go test ./...
 ```
 
+Report security issues privately; see [SECURITY.md](SECURITY.md).
+
 [docs/architecture.md](docs/architecture.md) explains the layout and has a checklist for adding a new kind of number. Record rule changes in [CHANGELOG.md](CHANGELOG.md).
 
 ## License

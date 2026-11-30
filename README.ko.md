@@ -241,6 +241,8 @@ go vet ./... && go test -race ./...
 cd kridpg && go test ./...
 ```
 
+보안 문제는 공개 이슈 대신 비공개로 알려 주세요. [SECURITY.md](SECURITY.md)를 참고하세요.
+
 [docs/architecture.ko.md](docs/architecture.ko.md)에 구조와 새 번호 종류를 추가하는 순서가 있습니다. 규칙 변경은 [CHANGELOG.md](CHANGELOG.md)에 적습니다.
 
 ## 라이선스
