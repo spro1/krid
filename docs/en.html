@@ -99,7 +99,8 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
 .results td.k { white-space: nowrap; font-weight: 500; }
 .results td.k small { display: block; font-family: var(--mono); font-weight: 400; color: var(--muted); font-size: 0.75rem; }
 .results td.v { font-family: var(--mono); white-space: nowrap; }
-.results td.note { color: var(--muted); font-size: 0.8rem; min-width: 9rem; }
+.results td.v small { display: block; color: var(--muted); font-size: 0.8rem; }
+.results td.note { color: var(--muted); font-size: 0.8rem; min-width: 8rem; }
 .chip { display: inline-block; font-family: var(--mono); font-size: 0.75rem; padding: 0.05rem 0.45rem; border-radius: 4px; white-space: nowrap; }
 .chip.ok { background: var(--ok-soft); color: var(--ok); }
 .chip.bad { background: var(--bad-soft); color: var(--bad); }
@@ -187,7 +188,7 @@ footer { margin-top: 4rem; padding-top: 1.5rem; border-top: 1px solid var(--line
       </div>
       <div class="results">
         <table>
-          <thead><tr><th>Rule</th><th>Result</th><th>Format</th><th>Mask</th><th>Details</th></tr></thead>
+          <thead><tr><th>Rule</th><th>Result</th><th>Format · Mask</th><th>Details</th></tr></thead>
           <tbody id="rows"></tbody>
         </table>
       </div>
@@ -497,14 +498,14 @@ function render() {
   const s = q.value;
   rows.innerHTML = RULES.map((rule) => {
     if (s.trim() === "") {
-      return `<tr class="dim"><td class="k">${rule.name}<small>${rule.id}</small></td><td><span class="chip idle">Waiting</span></td><td class="v"></td><td class="v"></td><td class="note"></td></tr>`;
+      return `<tr class="dim"><td class="k">${rule.name}<small>${rule.id}</small></td><td><span class="chip idle">Waiting</span></td><td class="v"></td><td class="note"></td></tr>`;
     }
     const r = rule.parse(s);
     const mask = rule.mask ? esc(rule.mask(s)) : "—";
     if (r.err) {
-      return `<tr class="dim"><td class="k">${rule.name}<small>${rule.id}</small></td><td><span class="chip bad">${r.err}</span></td><td class="v">—</td><td class="v">${mask}</td><td class="note">${ERR_HINT[r.err]}</td></tr>`;
+      return `<tr class="dim"><td class="k">${rule.name}<small>${rule.id}</small></td><td><span class="chip bad">${r.err}</span></td><td class="v">—<small>${mask}</small></td><td class="note">${ERR_HINT[r.err]}</td></tr>`;
     }
-    return `<tr><td class="k">${rule.name}<small>${rule.id}</small></td><td><span class="chip ok">Pass</span></td><td class="v">${esc(r.format)}</td><td class="v">${mask}</td><td class="note">${esc(r.note || "")}</td></tr>`;
+    return `<tr><td class="k">${rule.name}<small>${rule.id}</small></td><td><span class="chip ok">Pass</span></td><td class="v">${esc(r.format)}<small>${mask}</small></td><td class="note">${esc(r.note || "")}</td></tr>`;
   }).join("");
 }
 q.addEventListener("input", render);
