@@ -57,8 +57,8 @@ func digitOf(r rune) (byte, bool) {
 }
 
 // normalize keeps digits (full-width ones become ASCII) and skips '-', ' ', '\t', '.'
-// and any rune in extra. Any other rune is ErrChars; more than max digits is ErrLength.
-func normalize(s string, max int, extra string) (digits, error) {
+// and any rune in extra. Any other rune is ErrChars; more than limit digits is ErrLength.
+func normalize(s string, limit int, extra string) (digits, error) {
 	var d digits
 	over := false
 	for _, r := range s {
@@ -69,7 +69,7 @@ func normalize(s string, max int, extra string) (digits, error) {
 			}
 			return digits{}, ErrChars
 		}
-		if int(d.n) >= max {
+		if int(d.n) >= limit {
 			over = true // keep scanning: ErrChars outranks ErrLength
 			continue
 		}
